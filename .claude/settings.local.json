@@ -54,7 +54,9 @@
       "Bash(npm view:*)",
       "Bash(chmod +x:*)",
       "Bash(done)",
-      "Bash(pnpm exec:*)"
+      "Bash(pnpm exec:*)",
+      "Bash(ssh:*)",
+      "Bash(gh run:*)"
     ]
   }
 }
