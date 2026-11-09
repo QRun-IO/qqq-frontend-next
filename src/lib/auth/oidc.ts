@@ -158,7 +158,8 @@ export function discoverProvider(baseUrl: string): Promise<OidcProviderMetadata>
 
 /**
  * Builds the authorization-code + PKCE URL for OAUTH2 (discovered endpoint) or
- * AUTH_0 (`{baseUrl}/authorize`, with the API audience).
+ * AUTH_0 (`{baseUrl}/authorize`, with the API audience). Always forces re-authentication
+ * (`prompt=login`, `max_age=0`).
  *
  * @param authMeta - Backend authentication metadata.
  * @param challenge - The S256 code challenge.
@@ -178,6 +179,12 @@ export async function buildAuthorizationUrl(authMeta: QAuthenticationMetaData, c
     state,
     code_challenge: challenge,
     code_challenge_method: 'S256',
+    // The identity provider must be invisible: every sign-in asks for credentials. A session left
+    // behind in the browser (another person, or a logout that only ended the app session) must
+    // never sign the next user in silently. `prompt=login` alone was seen reusing retained SSO on
+    // real Authentik, so `max_age=0` (re-authenticate, any session is too old) is sent as well.
+    prompt: 'login',
+    max_age: '0',
   })
   if (authMeta.values?.audience) params.set('audience', authMeta.values.audience)
   return `${endpoint}?${params.toString()}`

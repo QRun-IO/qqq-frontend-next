@@ -57,6 +57,7 @@ describe('oidc helpers (QRun-IO/qqq#670)', () => {
     expect(Object.fromEntries(url.searchParams)).toEqual({
       response_type: 'code', client_id: 'qqq', redirect_uri: `${window.location.origin}/token`,
       scope: 'openid profile email', state: 'state-1', code_challenge: 'challenge', code_challenge_method: 'S256',
+      prompt: 'login', max_age: '0',
     })
   })
 
@@ -65,6 +66,15 @@ describe('oidc helpers (QRun-IO/qqq#670)', () => {
     expect(url.origin + url.pathname).toBe('https://tenant.auth0.example/authorize')
     expect(url.searchParams.get('audience')).toBe('https://api.example')
     expect(url.searchParams.get('redirect_uri')).toBe(`${window.location.origin}/`)
+  })
+
+  it('forces re-authentication on every sign-in for both provider types, so a lingering provider session cannot sign anyone in silently', async () => {
+    mockDiscovery()
+    for (const meta of [oauth2, auth0]) {
+      const url = new URL(await buildAuthorizationUrl(meta, 'c', 's'))
+      expect(url.searchParams.get('prompt')).toBe('login')
+      expect(url.searchParams.get('max_age')).toBe('0')
+    }
   })
 
   it('rejects metadata without a client id', async () => {
