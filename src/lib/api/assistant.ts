@@ -36,6 +36,7 @@ import type {
 } from '@/types/assistant'
 import { getErrorStatusCode } from '@/lib/utils/error-utils'
 import apiClient, { apiUrl, CLIENT_CHANNEL_HEADER } from './client'
+import { userActivityHeader } from '@/lib/auth/user-activity'
 import { anyAbortSignal } from '@/lib/utils/abort'
 import { SseParser, type SseEvent } from './sse-parser'
 import { normalizeConversationDetail, normalizeStreamEvent } from './assistant-normalize'
@@ -420,7 +421,7 @@ async function openStream(path: string, init: RequestInit, signal?: AbortSignal)
     ...init,
     credentials: 'include',
     cache: 'no-store',
-    headers: { Accept: 'text/event-stream', ...CLIENT_CHANNEL_HEADER, ...(init.headers as Record<string, string> | undefined) },
+    headers: { Accept: 'text/event-stream', ...CLIENT_CHANNEL_HEADER, ...userActivityHeader(), ...(init.headers as Record<string, string> | undefined) },
     signal: signal ? anyAbortSignal([signal, apiClient.sessionSignal()]) : apiClient.sessionSignal(),
   })
   if (!response.ok) {

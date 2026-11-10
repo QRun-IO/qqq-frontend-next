@@ -40,6 +40,34 @@ describe('APIClient', () => {
     expect(apiClient.getInstance().defaults.headers['X-QQQ-UserTimezone']).toBe(zone)
   })
 
+  it('states the age of the last user action on every request, only when the server has a user inactivity timeout', async () => {
+    const { default: apiClient } = await import('./client')
+    const activity = await import('@/lib/auth/user-activity')
+    const instance = apiClient.getInstance()
+    const originalAdapter = instance.defaults.adapter
+    const stated: Array<unknown> = []
+    instance.defaults.adapter = async (config) => {
+      stated.push(config.headers.get(activity.USER_ACTIVITY_AGE_HEADER))
+      return { data: {}, status: 200, statusText: 'OK', headers: {}, config }
+    }
+    try {
+      activity.resetUserActivityForTests()
+      const before = Date.now()
+      await apiClient.get('/metaData')
+      expect(stated).toEqual([undefined])
+      expect(apiClient.lastRequestAt()).toBeGreaterThanOrEqual(before)
+
+      activity.setUserInactivityTimeout(900)
+      activity.recordUserActivity(Date.now() - 42_000)
+      await apiClient.get('/metaData')
+      await apiClient.post('/manageSession', {})
+      expect(stated.slice(1)).toEqual(['42', '42'])
+    } finally {
+      instance.defaults.adapter = originalAdapter
+      activity.resetUserActivityForTests()
+    }
+  })
+
   it('should expose setUnauthorizedCallback', async () => {
     const { default: apiClient } = await import('./client')
     expect(typeof apiClient.setUnauthorizedCallback).toBe('function')

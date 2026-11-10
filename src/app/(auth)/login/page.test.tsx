@@ -118,6 +118,18 @@ describe('LoginPage', () => {
     expect(screen.getByLabelText('Username')).toBeInTheDocument()
   })
 
+  it('says so when the sign-out was the automatic logoff', async () => {
+    window.sessionStorage.setItem('qqq.signedOutForInactivity', '1')
+    try {
+      withAuth({ name: 'mock', type: 'MOCK' }, { isSignedOut: true })
+      render(<LoginPage />)
+      expect(await screen.findByRole('heading', { name: 'You were signed out' })).toBeInTheDocument()
+      expect(screen.getByText('You were signed out after a period of inactivity. Sign in again to continue.')).toBeInTheDocument()
+    } finally {
+      window.sessionStorage.removeItem('qqq.signedOutForInactivity')
+    }
+  })
+
   it('has no accessibility violations', async () => {
     withAuth(tableBased)
     const { container } = render(<LoginPage />)

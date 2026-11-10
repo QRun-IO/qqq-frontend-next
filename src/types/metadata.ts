@@ -96,6 +96,11 @@ export interface QAuthenticationMetaData {
     audience?: string
     /** Space-separated scopes to request from an OAUTH2 provider. */
     scopes?: string
+    /**
+     * Automatic logoff (UI API 1.12.0): seconds without a user action after which the server
+     * ends the session. Absent when the server has no user inactivity timeout.
+     */
+    userInactivityTimeoutSeconds?: number
   }
   /**
    * Branding that is safe to show before sign-in (QRun-IO/qqq#703): the login page's
