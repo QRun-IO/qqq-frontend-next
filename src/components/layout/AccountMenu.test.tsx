@@ -164,7 +164,7 @@ describe('AccountMenu application-declared links', () => {
     expect(await axe(menu)).toHaveNoViolations()
   })
 
-  it('reaches the links with the arrow keys, between Preferences and Sign out, and closes when one is chosen', async () => {
+  it('reaches the links with the arrow keys, between Preferences and About, and closes when one is chosen', async () => {
     declare({ localTools })
     const user = userEvent.setup()
     render(<AccountMenu userName="Alice" logout={vi.fn()} />)
@@ -172,6 +172,9 @@ describe('AccountMenu application-declared links', () => {
     const mail = await screen.findByRole('menuitem', { name: /Mail inbox/ })
     await user.keyboard('{End}')
     expect(screen.getByRole('menuitem', { name: 'Sign out' })).toHaveFocus()
+    // About is the last item before Sign out
+    await user.keyboard('{ArrowUp}')
+    expect(screen.getByRole('menuitem', { name: /^About / })).toHaveFocus()
     await user.keyboard('{ArrowUp}')
     expect(screen.getByRole('menuitem', { name: /Message broker/ })).toHaveFocus()
     await user.keyboard('{ArrowUp}{ArrowUp}')
@@ -208,6 +211,67 @@ describe('AccountMenu application-declared links', () => {
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(screen.queryByRole('group')).toBeNull()
     expect(screen.getByRole('menu')).not.toHaveTextContent(/Refused|Hidden|Mail inbox/)
+  })
+})
+
+describe('About in the account menu', () => {
+  /**
+   * Answers the instance metadata with the given branding and environment values.
+   * @param appName - Branding `appName`, if any.
+   * @param environmentValues - The published environment values, if any.
+   */
+  function metaData(appName: string | undefined, environmentValues?: Record<string, string>) {
+    server.use(http.get('/qqq/v1/metaData', () => HttpResponse.json({
+      apps: {}, appTree: [], tables: {}, processes: {}, reports: {}, widgets: {},
+      branding: appName ? { appName } : {},
+      ...(environmentValues ? { environmentValues } : {}),
+    })))
+  }
+
+  it('names the running release under About, opens the dialog, and returns focus to the account button', async () => {
+    metaData('Acme Orders', { APP_ENVIRONMENT: 'dev', APP_VERSION: '0.2.0-SNAPSHOT.1a2b3c4', APP_COMMIT: '1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d' })
+    const user = userEvent.setup()
+    render(<AccountMenu userName="Alice" logout={vi.fn()} />)
+    const trigger = screen.getByRole('button', { name: 'Account: Alice' })
+    await user.click(trigger)
+    const about = await screen.findByRole('menuitem', { name: 'About Acme Orders 0.2.0-SNAPSHOT.1a2b3c4' })
+    expect(about).toHaveAttribute('data-qqq-id', 'menu-item-about')
+    // the last item before Sign out, reachable with the arrow keys like every other item
+    await user.keyboard('{End}')
+    expect(screen.getByRole('menuitem', { name: 'Sign out' })).toHaveFocus()
+    await user.keyboard('{ArrowUp}')
+    expect(about).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(screen.queryByRole('menu')).toBeNull()
+    const dialog = await screen.findByRole('dialog', { name: 'About Acme Orders' })
+    expect(dialog).toHaveTextContent('Environment')
+    expect(dialog).toHaveTextContent('0.2.0-SNAPSHOT.1a2b3c4')
+    expect(dialog.contains(document.activeElement)).toBe(true)
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(trigger).toHaveFocus()
+  })
+
+  it('shows About without a release against a server that reports none, and the dialog shows no error', async () => {
+    metaData('Acme Orders')
+    const user = userEvent.setup()
+    render(<AccountMenu userName="Alice" />)
+    await user.click(screen.getByRole('button', { name: 'Account: Alice' }))
+    const about = await screen.findByRole('menuitem', { name: 'About Acme Orders' })
+    expect(document.querySelector('[data-qqq-id="menu-item-about-release"]')).toBeNull()
+    await user.click(about)
+    const dialog = await screen.findByRole('dialog', { name: 'About Acme Orders' })
+    expect(dialog).toHaveTextContent('This server does not report its release.')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('still offers About when the application has no name or the metadata cannot be read', async () => {
+    server.use(http.get('/qqq/v1/metaData', () => new HttpResponse(null, { status: 500 })))
+    const user = userEvent.setup()
+    render(<AccountMenu userName="Alice" />)
+    await user.click(screen.getByRole('button', { name: 'Account: Alice' }))
+    await user.click(screen.getByRole('menuitem', { name: 'About this application' }))
+    expect(await screen.findByRole('dialog', { name: 'About this application' })).toBeInTheDocument()
   })
 })
 
