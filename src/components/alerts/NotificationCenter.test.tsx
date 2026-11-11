@@ -198,7 +198,12 @@ describe('AlertsBell', () => {
     expect(bell).toHaveAttribute('aria-expanded', 'false')
     // severity is in the name, not only in the badge color
     expect(bell).toHaveAccessibleName('Notifications, 2 unread, critical')
-    expect(screen.getByText('2', { selector: '[data-qqq-id="alerts-unread-badge"]' })).toHaveClass('bg-destructive')
+    const badge = screen.getByText('2', { selector: '[data-qqq-id="alerts-unread-badge"]' })
+    expect(badge).toHaveClass('bg-destructive')
+    // the badge is positioned against the icon (the header's shared anchor), inside the button
+    expect(badge.parentElement).toHaveAttribute('data-qqq-id', 'header-icon-anchor')
+    expect(badge.parentElement).toHaveClass('relative')
+    expect(badge.parentElement?.parentElement).toBe(bell)
     expect(document.querySelector('[data-qqq-id="alerts-unread-announcer"]')).toHaveAttribute('aria-live', 'polite')
     first.unmount()
 

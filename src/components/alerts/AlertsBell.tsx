@@ -35,7 +35,7 @@ import { getAlertsInboxSummary } from '@/lib/api/alerts'
 import { queryKeys } from '@/lib/query-client'
 import type { AlertsInboxSummary } from '@/types/alerts'
 import type { QInstance } from '@/types/metadata'
-import { HEADER_BUTTON_CLASS } from '@/components/layout/HeaderMenu'
+import { HEADER_BADGE_CLASS, HEADER_BUTTON_CLASS, HeaderIconAnchor } from '@/components/layout/HeaderMenu'
 
 const AlertsBellPopover = lazy(() => import('./AlertsBellPopover'))
 
@@ -132,16 +132,18 @@ export function AlertsBell(_props: { metaData: QInstance | undefined }) {
         aria-expanded={open}
         data-qqq-id="button-notifications"
       >
-        <Bell className="h-5 w-5" aria-hidden="true" />
-        {unread > 0 && (
-          <span
-            className={`absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold leading-none ${critical ? 'bg-destructive text-white' : 'bg-primary text-primary-foreground'}`}
-            aria-hidden="true"
-            data-qqq-id="alerts-unread-badge"
-          >
-            {unread > 99 ? '99+' : unread}
-          </span>
-        )}
+        <HeaderIconAnchor>
+          <Bell className="h-5 w-5" aria-hidden="true" />
+          {unread > 0 && (
+            <span
+              className={`${HEADER_BADGE_CLASS} ${critical ? 'bg-destructive text-white' : 'bg-primary text-primary-foreground'}`}
+              aria-hidden="true"
+              data-qqq-id="alerts-unread-badge"
+            >
+              {unread > 99 ? '99+' : unread}
+            </span>
+          )}
+        </HeaderIconAnchor>
       </button>
       <span className="sr-only" aria-live="polite" data-qqq-id="alerts-unread-announcer">{label}</span>
       {open && (
