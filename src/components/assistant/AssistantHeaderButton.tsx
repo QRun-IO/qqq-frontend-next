@@ -25,13 +25,14 @@ import React from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Sparkles } from 'lucide-react'
 
-import { HEADER_BUTTON_CLASS } from '@/components/layout/HeaderMenu'
+import { HEADER_BADGE_CLASS, HEADER_BUTTON_CLASS, HEADER_STATUS_DOT_CLASS, HeaderIconAnchor } from '@/components/layout/HeaderMenu'
 import { cn } from '@/lib/utils/cn'
 import { assistantKeys, useAssistant } from './assistant-context'
 
 /**
- * Toggles the assistant panel ("Ask"); the badge counts unread replies. The sparkles icon alone is
- * ambiguous, so from 1440 px it carries the text label "Ask" (its tooltip says so below that).
+ * Toggles the assistant panel ("Ask"); the badge counts unread replies and the dot shows a reply
+ * being written. The sparkles icon alone is ambiguous, so from 1440 px it carries the text label
+ * "Ask" (its tooltip says so below that).
  *
  * @returns The button, or null when the assistant is unavailable.
  */
@@ -50,24 +51,23 @@ export function AssistantHeaderButton() {
         event.currentTarget.focus({ preventScroll: true })
         toggle()
       }}
-      className={cn(HEADER_BUTTON_CLASS, 'gap-1.5')}
+      className={cn(HEADER_BUTTON_CLASS, 'gap-2')}
       aria-label={label}
       title="Ask the assistant (Ctrl+J or ⌘J)"
       aria-pressed={open}
       data-qqq-id="button-assistant"
     >
-      <Sparkles className="h-5 w-5" aria-hidden="true" />
+      {/* the indicators sit on the icon: the button's corner is past the label from 1440 px */}
+      <HeaderIconAnchor>
+        <Sparkles className="h-5 w-5" aria-hidden="true" />
+        {busy && <span className={cn(HEADER_STATUS_DOT_CLASS, 'bg-primary motion-safe:animate-pulse')} role="status" aria-label="Assistant is answering" data-qqq-id="assistant-busy" />}
+        {unreadCount > 0 && (
+          <span className={cn(HEADER_BADGE_CLASS, 'bg-primary text-primary-foreground')} aria-hidden="true" data-qqq-id="assistant-unread-badge">
+            {unreadCount > 9 ? '9+' : unreadCount}
+          </span>
+        )}
+      </HeaderIconAnchor>
       <span className="hidden text-sm font-medium min-[1440px]:inline" aria-hidden="true">Ask</span>
-      {busy && <span className="absolute bottom-0 right-0 h-2 w-2 rounded-full bg-primary motion-safe:animate-pulse" role="status" aria-label="Assistant is answering" data-qqq-id="assistant-busy" />}
-      {unreadCount > 0 && (
-        <span
-          className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground"
-          aria-hidden="true"
-          data-qqq-id="assistant-unread-badge"
-        >
-          {unreadCount > 9 ? '9+' : unreadCount}
-        </span>
-      )}
     </button>
   )
 }

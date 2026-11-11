@@ -106,6 +106,12 @@ describe('JobsHeaderButton and JobsPopover', () => {
   it('shows an active badge, both lists, keyboard trap and restores focus on Escape', async () => {
     renderConnected(<JobsHeaderButton />)
     const button = await screen.findByRole('button', { name: 'Jobs, 1 active' })
+    // the badge is positioned against the icon (the header's shared anchor), inside the button
+    const badge = button.querySelector('[data-qqq-id="jobs-active-badge"]')
+    expect(badge).toHaveTextContent('1')
+    expect(badge?.parentElement).toHaveAttribute('data-qqq-id', 'header-icon-anchor')
+    expect(badge?.parentElement).toHaveClass('relative')
+    expect(badge?.parentElement?.parentElement).toBe(button)
     fireEvent.click(button)
     const dialog = await screen.findByRole('dialog', { name: 'Jobs' })
     expect(await screen.findByText('Import')).toBeInTheDocument()

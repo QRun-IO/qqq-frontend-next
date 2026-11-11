@@ -33,6 +33,34 @@ export const HEADER_BUTTON_CLASS = cn(
   'hover:bg-accent hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 )
 
+/**
+ * The positioning context of a header button's indicators: a box exactly the size of its icon.
+ * The button's own box is the hit area (padding, and a text label from 1440 px on Ask) with no
+ * visible edge at rest, so an indicator placed against it drifts away from the icon.
+ */
+export const HEADER_ICON_ANCHOR_CLASS = 'relative flex shrink-0'
+
+/**
+ * A count badge over the icon's top-right corner (unread, active). On a 40 px icon-only button this
+ * is 2 px inside the button's top-right corner. Add the fill and text colors.
+ */
+export const HEADER_BADGE_CLASS = 'absolute -right-2 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold leading-none'
+
+/** A status dot on the icon's bottom-right corner (activity). Add the fill color. */
+export const HEADER_STATUS_DOT_CLASS = 'absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full'
+
+/**
+ * A header button's icon together with its indicators ({@link HEADER_BADGE_CLASS},
+ * {@link HEADER_STATUS_DOT_CLASS}), which stay on the icon whatever else the button holds.
+ *
+ * @param props - Component properties.
+ * @param props.children - The icon, then its indicators.
+ * @returns The anchor.
+ */
+export function HeaderIconAnchor({ children }: { children: React.ReactNode }) {
+  return <span className={HEADER_ICON_ANCHOR_CLASS} data-qqq-id="header-icon-anchor">{children}</span>
+}
+
 /** A menu row: full width, 44 px tall on touch. */
 export const HEADER_MENU_ITEM_CLASS = cn(
   'flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-medium text-foreground pointer-coarse:min-h-11',

@@ -18,7 +18,7 @@
 'use client'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { BriefcaseBusiness } from 'lucide-react'
-import { HEADER_BUTTON_CLASS } from '@/components/layout/HeaderMenu'
+import { HEADER_BADGE_CLASS, HEADER_BUTTON_CLASS, HeaderIconAnchor } from '@/components/layout/HeaderMenu'
 import { useJobsInstalled, useMyJobs } from '@/lib/hooks/use-my-jobs'
 import './jobs.css'
 
@@ -76,16 +76,18 @@ export function JobsHeaderButton() {
             className="qqq-job-ring absolute inset-1 rounded-full border border-primary"
           />
         )}
-        <BriefcaseBusiness aria-hidden="true" className="h-5 w-5" />
-        {count > 0 && (
-          <span
-            aria-hidden="true"
-            className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground"
-            data-qqq-id="jobs-active-badge"
-          >
-            {count > 99 ? '99+' : count}
-          </span>
-        )}
+        <HeaderIconAnchor>
+          <BriefcaseBusiness aria-hidden="true" className="h-5 w-5" />
+          {count > 0 && (
+            <span
+              aria-hidden="true"
+              className={`${HEADER_BADGE_CLASS} bg-primary text-primary-foreground`}
+              data-qqq-id="jobs-active-badge"
+            >
+              {count > 99 ? '99+' : count}
+            </span>
+          )}
+        </HeaderIconAnchor>
       </button>
       <span aria-live="polite" className="sr-only" data-qqq-id="jobs-announcer">
         {announcement}
