@@ -18,8 +18,9 @@
 
 import React from 'react'
 import { describe, it, expect, vi } from 'vitest'
-import { render as renderWithoutProviders, screen } from '@testing-library/react'
+import { render as renderWithoutProviders, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
+import { axe } from 'jest-axe'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
 
@@ -32,6 +33,7 @@ vi.mock('next/navigation', () => ({
 import { server } from '@/mocks/node'
 import { uiApiVersionHandler } from '@/mocks/ui-api-version'
 import { preferencesFixture } from '@/mocks/fixtures/preferences'
+import { qInstance } from '@/mocks/fixtures/q-instance'
 import { ThemeProvider } from '@/lib/theme/theme-provider'
 import { setSingleKeyShortcutsEnabled } from '@/lib/keyboard/single-key-shortcuts'
 import { AccountMenu } from './AccountMenu'
@@ -103,6 +105,109 @@ describe('AccountMenu', () => {
     const item = await screen.findByRole('menuitem', { name: 'Access tokens' })
     expect(item).toHaveAttribute('href', '/app/preferences?section=access-tokens')
     expect(screen.queryByRole('menuitem', { name: 'Regional settings' })).not.toBeInTheDocument()
+  })
+})
+
+describe('AccountMenu application-declared links', () => {
+  /**
+   * Serves instance metadata with one more widget.
+   *
+   * @param widgets - Widgets to add, by name.
+   */
+  function declare(widgets: Record<string, unknown>) {
+    const named = Object.fromEntries(Object.entries(widgets).map(([name, widget]) => [name, { name, hasPermission: true, ...(widget as object) }]))
+    server.use(http.get('/qqq/v1/metaData', () => HttpResponse.json({ ...qInstance, widgets: { ...qInstance.widgets, ...named } })))
+  }
+  const localTools = {
+    label: 'Local tools',
+    type: 'ACCOUNT_MENU_LINKS',
+    defaultValues: {
+      links: [
+        { label: 'Mail inbox', url: 'http://localhost:8025/', icon: 'mail' },
+        { label: 'Identity provider', url: 'https://id.example.com/admin/' },
+        { label: 'Plain http elsewhere', url: 'http://tools.example.com/' },
+        { label: 'Script', url: 'javascript:alert(1)' },
+        { label: 'Credentials', url: 'https://admin:secret@id.example.com/' },
+        { label: 'Message broker', url: 'http://127.0.0.1:15672/' },
+      ],
+    },
+  }
+
+  it('shows a declared group under the account menu: safe links only, each a menu item that opens in a new tab', async () => {
+    declare({ localTools })
+    const user = userEvent.setup()
+    render(<AccountMenu userName="Alice" logout={vi.fn()} />)
+    await user.click(screen.getByRole('button', { name: 'Account: Alice' }))
+    const group = await screen.findByRole('group', { name: 'Local tools' })
+    expect(group).toHaveAttribute('data-qqq-id', 'account-menu-links-localTools')
+
+    const items = within(group).getAllByRole('menuitem')
+    expect(items.map((item) => [item.textContent, item.getAttribute('href')])).toEqual([
+      ['Mail inbox(opens in a new tab)', 'http://localhost:8025/'],
+      ['Identity provider(opens in a new tab)', 'https://id.example.com/admin/'],
+      ['Message broker(opens in a new tab)', 'http://127.0.0.1:15672/'],
+    ])
+    for (const item of items) {
+      expect(item).toHaveAttribute('target', '_blank')
+      expect(item).toHaveAttribute('rel', 'noopener noreferrer')
+      expect(item.tagName).toBe('A')
+    }
+    expect(items[0]).toHaveAccessibleName('Mail inbox (opens in a new tab)')
+    expect(items[0]).toHaveAttribute('data-qqq-id', 'menu-item-link-localTools-0')
+    // the declared icon, from the set the menu's other metadata icons use
+    expect(items[0].querySelector('[data-qqq-icon="mail"]')).not.toBeNull()
+
+    // nothing of a refused link reaches the page
+    const menu = screen.getByRole('menu', { name: 'Account: Alice' })
+    expect(menu).not.toHaveTextContent(/Plain http elsewhere|Script|Credentials/)
+    expect(menu.innerHTML).not.toMatch(/javascript:|secret|tools\.example\.com/)
+    expect(await axe(menu)).toHaveNoViolations()
+  })
+
+  it('reaches the links with the arrow keys, between Preferences and Sign out, and closes when one is chosen', async () => {
+    declare({ localTools })
+    const user = userEvent.setup()
+    render(<AccountMenu userName="Alice" logout={vi.fn()} />)
+    await user.click(screen.getByRole('button', { name: 'Account: Alice' }))
+    const mail = await screen.findByRole('menuitem', { name: /Mail inbox/ })
+    await user.keyboard('{End}')
+    expect(screen.getByRole('menuitem', { name: 'Sign out' })).toHaveFocus()
+    await user.keyboard('{ArrowUp}')
+    expect(screen.getByRole('menuitem', { name: /Message broker/ })).toHaveFocus()
+    await user.keyboard('{ArrowUp}{ArrowUp}')
+    expect(mail).toHaveFocus()
+    await user.keyboard('{ArrowUp}')
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Dark mode' })).toHaveFocus()
+
+    mail.addEventListener('click', (event) => event.preventDefault())
+    await user.click(mail)
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('renders nothing for links when the application declares none', async () => {
+    const user = userEvent.setup()
+    render(<AccountMenu userName="Alice" logout={vi.fn()} />)
+    await user.click(screen.getByRole('button', { name: 'Account: Alice' }))
+    await screen.findByRole('menuitem', { name: 'Preferences' })
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Sign out' })).toBeInTheDocument())
+    expect(screen.queryByRole('group')).toBeNull()
+    expect(document.querySelector('[data-qqq-id^="account-menu-links"], [data-qqq-id^="menu-item-link"]')).toBeNull()
+    expect(document.querySelector('a[target="_blank"]')).toBeNull()
+  })
+
+  it('renders nothing for a group whose links are all refused, or that the user may not see', async () => {
+    declare({
+      allBad: { label: 'Refused', type: 'ACCOUNT_MENU_LINKS', defaultValues: { links: [{ label: 'Script', url: 'javascript:alert(1)' }, { label: 'Http', url: 'http://example.com/' }] } },
+      denied: { ...localTools, label: 'Hidden', hasPermission: false },
+    })
+    const user = userEvent.setup()
+    render(<AccountMenu userName="Alice" />)
+    await user.click(screen.getByRole('button', { name: 'Account: Alice' }))
+    await screen.findByRole('menuitem', { name: 'Preferences' })
+    // metadata has loaded once the instance's own widgets are known; give the menu a turn to use it
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.queryByRole('group')).toBeNull()
+    expect(screen.getByRole('menu')).not.toHaveTextContent(/Refused|Hidden|Mail inbox/)
   })
 })
 

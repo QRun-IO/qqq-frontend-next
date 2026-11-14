@@ -17,7 +17,7 @@
 /**
  * @file AccountMenu — the signed-in user's avatar at the far right of the header (the usual
  * "my account" place): name and email, Preferences and the sections that opt into the menu,
- * dark mode, QA mode status, and sign out.
+ * dark mode, QA mode status, the links the application declares for its environment, and sign out.
  */
 
 'use client'
@@ -25,7 +25,7 @@
 import React from 'react'
 import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
-import { Bug, ChevronDown, LogOut, Moon, Settings, Wrench } from 'lucide-react'
+import { Bug, ChevronDown, ExternalLink, LogOut, Moon, Settings, Wrench } from 'lucide-react'
 
 import { useMetaData } from '@/lib/hooks/use-metadata'
 import { toolsTarget } from '@/components/tools/tools-catalog'
@@ -39,6 +39,7 @@ import { cn } from '@/lib/utils/cn'
 import { useMyProfile } from '@/lib/hooks/use-my-profile'
 import { UserAvatar } from '@/components/ui/UserAvatar'
 import { MetadataIcon } from './MetadataIcon'
+import { accountMenuLinkGroups } from './account-menu-links'
 import { HEADER_MENU_ITEM_CLASS, HeaderMenu, HeaderMenuSeparator } from './HeaderMenu'
 
 /** Below this width the header shows only Search, Jobs, Notifications and the avatar. */
@@ -80,6 +81,8 @@ export function AccountMenu({ userName, userEmail, logout, compactItems }: Accou
       label={qaMode ? `Account: ${displayName} (QA mode on)` : `Account: ${displayName}`}
       qqqId="button-account"
       triggerClassName="gap-1 px-1"
+      // declared links can make the menu taller than a phone: it scrolls within the space it has
+      menuClassName="max-h-[var(--radix-popover-content-available-height)] overflow-y-auto"
       trigger={(
         <>
           <span className="relative">
@@ -112,6 +115,7 @@ function AccountMenuItems({ displayName, userEmail, logout, close, compactItems 
   const { theme, isDarkMode, setDarkMode } = useTheme()
   const metadata = useMetaData()
   const tools = toolsTarget(metadata.data)
+  const linkGroups = accountMenuLinkGroups(metadata.data)
   const capability = useQaCaptureCapability()
   const preferences = useQuery({ queryKey: queryKeys.preferencesIndex(), queryFn: getPreferences, retry: false })
   const qaSection = capability?.enabled && capability.reason === 'QA_MODE' ? capability.qaMode.preferenceSection : undefined
@@ -177,6 +181,31 @@ function AccountMenuItems({ displayName, userEmail, logout, close, compactItems 
           </p>
         )
       )}
+      {/* Links the application declares for this environment (`account-menu-links`): nothing is
+          rendered when it declares none. Accessibility: each group is a `group` named by its
+          heading; each link is a `menuitem`, so the arrow keys, Home and End reach it like any
+          other item; it opens in a new tab, which its name says ("opens in a new tab") and a
+          trailing icon shows; `rel="noopener noreferrer"` keeps the opened page from reaching
+          back into this one or learning the address it came from. */}
+      {linkGroups.map((group) => (
+        <div key={group.name} role="group" aria-labelledby={`account-menu-links-${group.name}`} data-qqq-id={`account-menu-links-${group.name}`}>
+          <HeaderMenuSeparator />
+          <p id={`account-menu-links-${group.name}`} className="truncate px-4 pb-1 pt-2 text-xs font-semibold text-muted-foreground" data-qqq-id="account-menu-links-label">
+            {group.label}
+          </p>
+          {group.links.map((link, index) => (
+            <a key={`${index}:${link.href}`} href={link.href} target="_blank" rel="noopener noreferrer" role="menuitem" onClick={() => close()}
+              className={HEADER_MENU_ITEM_CLASS} data-qqq-id={`menu-item-link-${group.name}-${index}`}>
+              {link.icon
+                ? <MetadataIcon iconName={link.icon} kind="section" className="h-4 w-4 text-muted-foreground" />
+                : <ExternalLink className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+              <span className="min-w-0 flex-1 truncate" title={link.label}>{link.label}</span>
+              <span className="sr-only">(opens in a new tab)</span>
+              {link.icon && <ExternalLink className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
+            </a>
+          ))}
+        </div>
+      ))}
       {logout && (
         <>
           <HeaderMenuSeparator />
