@@ -23,7 +23,7 @@ import React from 'react'
 
 import type { QInstance, QRecord } from '@/types'
 import apiClient from '@/lib/api/client'
-import { AUDIT_LIMIT, getAuditRecords, auditSource, groupAuditRows } from '@/lib/api/audits'
+import { AUDIT_LIMIT, AUDIT_STEP_TIMEOUT_MILLIS, getAuditRecords, auditSource, groupAuditRows } from '@/lib/api/audits'
 import { useAuditRecords } from './use-audit-records'
 
 vi.mock('@/lib/api/client', () => ({ default: { post: vi.fn(), get: vi.fn() } }))
@@ -55,7 +55,10 @@ const rows = [
   auditRow(1, 'Record was Inserted'),
 ]
 
-beforeEach(() => vi.mocked(apiClient.post).mockReset())
+// a block body: a function returned from beforeEach is run as a cleanup hook, and mockReset returns the mock
+beforeEach(() => {
+  vi.mocked(apiClient.post).mockReset()
+})
 
 describe('groupAuditRows', () => {
   it('groups detail rows into one entry per audit, keeping order and backend sentences', () => {
@@ -93,7 +96,21 @@ describe('useAuditRecords', () => {
     expect(JSON.parse((body as FormData).get('values') as string)).toEqual({ tableName: 'recordLab', recordId: '7', isSortAscending: false, limit: 1000 })
   })
 
-  it('requests oldest first and uses a separate query key for that order', async () => {
+  it('gives the server longer than its 3 second default to answer in the same request', async () => {
+    vi.mocked(apiClient.post).mockResolvedValue({ type: 'COMPLETE', values: { audits: rows } })
+    await getAuditRecords('process', 'recordLab', 7)
+    const body = vi.mocked(apiClient.post).mock.calls[0][1] as FormData
+    expect(body.get('stepTimeoutMillis')).toBe(String(AUDIT_STEP_TIMEOUT_MILLIS))
+    expect(AUDIT_STEP_TIMEOUT_MILLIS).toBeGreaterThan(3_000)
+    expect(AUDIT_STEP_TIMEOUT_MILLIS).toBeLessThan(30_000)
+  })
+
+  it('reports a run that continues as a job as too slow, not as an empty history', async () => {
+    vi.mocked(apiClient.post).mockResolvedValue({ type: 'JOB_STARTED', processUUID: 'p-1', jobUUID: 'j-1' })
+    await expect(getAuditRecords('process', 'recordLab', 7)).rejects.toThrow('The audit history is taking too long to load.')
+  })
+
+  it('opens with one request, and re-sorts a complete history without asking the server again', async () => {
     vi.mocked(apiClient.post).mockResolvedValue({ type: 'COMPLETE', values: { audits: rows } })
     const wrapper = createWrapper()
     const { result, rerender } = renderHook(
@@ -101,9 +118,54 @@ describe('useAuditRecords', () => {
       { wrapper, initialProps: { ascending: false } }
     )
     await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(apiClient.post).toHaveBeenCalledTimes(1)
+    expect(result.current.auditRecords.map((entry) => entry.id)).toEqual([2, 1])
+    // each audit keeps its details in their own order
+    expect(result.current.auditRecords[0].fieldChanges.map((change) => change.fieldName)).toEqual(['title', 'hint'])
+
     rerender({ ascending: true })
-    await waitFor(() => expect(apiClient.post).toHaveBeenCalledTimes(2))
+    expect(result.current.isLoading).toBe(false)
+    expect(result.current.auditRecords.map((entry) => entry.id)).toEqual([1, 2])
+    expect(result.current.auditRecords[1].fieldChanges.map((change) => change.fieldName)).toEqual(['title', 'hint'])
+    rerender({ ascending: false })
+    expect(result.current.auditRecords.map((entry) => entry.id)).toEqual([2, 1])
+    rerender({ ascending: true })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(apiClient.post).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks the server for the other order when the history was capped, because its first rows differ', async () => {
+    vi.mocked(apiClient.post).mockImplementation(async (_url, body) => {
+      const ascending = JSON.parse((body as FormData).get('values') as string).isSortAscending
+      return { type: 'COMPLETE', values: { audits: ascending ? [auditRow(1, 'Record was Inserted')] : [auditRow(9, 'Record was Edited')], distinctCount: 5000 } }
+    })
+    const wrapper = createWrapper()
+    const { result, rerender } = renderHook(
+      ({ ascending }) => useAuditRecords({ source: 'process', tableName: 'recordLab', primaryKey: 7, isSortAscending: ascending }),
+      { wrapper, initialProps: { ascending: false } }
+    )
+    await waitFor(() => expect(result.current.auditRecords.map((entry) => entry.id)).toEqual([9]))
+    expect(result.current.total).toBe(5000)
+    rerender({ ascending: true })
+    await waitFor(() => expect(result.current.auditRecords.map((entry) => entry.id)).toEqual([1]))
+    expect(apiClient.post).toHaveBeenCalledTimes(2)
     const body = vi.mocked(apiClient.post).mock.calls[1][1] as FormData
+    expect(JSON.parse(body.get('values') as string).isSortAscending).toBe(true)
+  })
+
+  it('asks for the chosen order when it changes before anything has loaded', async () => {
+    vi.mocked(apiClient.post).mockResolvedValue({ type: 'COMPLETE', values: { audits: rows } })
+    const wrapper = createWrapper()
+    const { result, rerender } = renderHook(
+      ({ ascending, enabled }) => useAuditRecords({ source: 'process', tableName: 'recordLab', primaryKey: 7, isSortAscending: ascending, enabled }),
+      { wrapper, initialProps: { ascending: false, enabled: false } }
+    )
+    rerender({ ascending: true, enabled: false })
+    expect(apiClient.post).not.toHaveBeenCalled()
+    rerender({ ascending: true, enabled: true })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(apiClient.post).toHaveBeenCalledTimes(1)
+    const body = vi.mocked(apiClient.post).mock.calls[0][1] as FormData
     expect(JSON.parse(body.get('values') as string).isSortAscending).toBe(true)
   })
 
