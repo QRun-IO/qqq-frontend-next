@@ -42,6 +42,7 @@ import type { Density } from '@/lib/hooks/use-record-query'
 import type { TableVariant } from '@/lib/api/tables'
 import type { ColumnPins } from '@/lib/utils/query-columns'
 import { MATERIAL_BUTTON_VARIANTS } from '@/lib/utils/qqq-id'
+import { EXPLORE_LABELS, EXPLORE_VIEWS } from '@/lib/utils/data-analysis-explore'
 
 import { LazyFavoriteToggle } from '@/components/collaboration/LazyFavoriteToggle'
 import { GotoRecordButton } from '@/components/records/GotoRecordDialog'
@@ -189,7 +190,7 @@ export interface RecordQueryToolbarProps {
   /** Opens table analysis when capabilities permit it. */
   onAnalyzeTable?: () => void
   /** Opens an explorer under the table's analysis capability. */
-  onExplore?: (view: 'pivot' | 'compare' | 'correlation' | 'crosstab' | 'shift') => void
+  onExplore?: (view: (typeof EXPLORE_VIEWS)[number]) => void
   /** The backend table name used in API calls and URL routing. */
   tableName: string
   /** Full table metadata from the QQQ backend. */
@@ -467,9 +468,9 @@ export function RecordQueryToolbar({
           </DropdownMenuPrimitive.Trigger>
           <DropdownMenuPrimitive.Portal>
             <DropdownMenuPrimitive.Content align="start" sideOffset={4} className="z-[200] min-w-44 rounded border border-border bg-popover p-1 text-popover-foreground shadow-md">
-              {(['pivot', 'compare', 'correlation', 'crosstab', 'shift'] as const).map(view => (
+              {EXPLORE_VIEWS.map(view => (
                 <DropdownMenuPrimitive.Item key={view} onSelect={() => onExplore(view)} className="cursor-pointer rounded px-3 py-2 text-sm outline-none focus:bg-accent focus:text-accent-foreground" data-qqq-id={`explore-${view}`}>
-                  {view === 'shift' ? 'Shift over time' : view[0].toUpperCase() + view.slice(1)}
+                  {EXPLORE_LABELS[view]}
                 </DropdownMenuPrimitive.Item>
               ))}
             </DropdownMenuPrimitive.Content>

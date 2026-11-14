@@ -118,6 +118,53 @@ test('browser Back returns to the grid and Forward restores the layout', async (
   await expect(page.locator(EXPLORER).getByRole('link', { name: '14', exact: true })).toBeVisible()
 })
 
+test('pivot leaves a way back: browser Back, Back to records and the breadcrumb', async ({
+  page,
+}) => {
+  await mockPivot(page)
+  const filter = Buffer.from(JSON.stringify(baseFilter)).toString('base64')
+  await page.goto(`/app/person?${new URLSearchParams({ filter, page: '2' })}`)
+  const crumbs = page.getByRole('navigation', { name: 'Breadcrumb', exact: true })
+  const current = crumbs.locator('[aria-current="page"]')
+  const explorer = page.locator(EXPLORER)
+  const address = () => {
+    const params = new URL(page.url()).searchParams
+    const encoded = params.get('filter')
+    return {
+      view: params.get('view'),
+      layout: params.has('pivot'),
+      page: params.get('page'),
+      criteria: encoded ? JSON.parse(Buffer.from(encoded, 'base64').toString()).criteria : null,
+    }
+  }
+  const backAtList = async () => {
+    await expect(explorer).toHaveCount(0)
+    await expect(page.locator('[data-qqq-id="record-query-person"]')).toBeVisible()
+    await expect(current).toHaveText('People')
+    await expect
+      .poll(address)
+      .toEqual({ view: null, layout: false, page: '2', criteria: baseFilter.criteria })
+  }
+  await backAtList()
+
+  await buildPivot(page)
+  await expect(current).toHaveText('Pivot')
+  await expect(crumbs.getByRole('link', { name: 'People', exact: true })).toBeVisible()
+  await page.goBack()
+  await backAtList()
+
+  // The pivot's own button is one step back too, so the pivot stays one Forward away
+  await page.goForward()
+  await expect(explorer).toBeVisible()
+  await explorer.getByRole('button', { name: 'Back to records' }).click()
+  await backAtList()
+  await page.goForward()
+  await expect(explorer).toBeVisible()
+
+  await crumbs.getByRole('link', { name: 'People', exact: true }).click()
+  await backAtList()
+})
+
 for (const width of [390, 768, 1440]) {
   test(`pivot stays within ${width}px and passes axe in both themes`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 })

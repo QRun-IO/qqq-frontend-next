@@ -21,13 +21,16 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 
 let currentPathname = '/app/person'
+let currentSearch = ''
 vi.mock('next/navigation', () => ({
   usePathname: () => currentPathname,
+  useSearchParams: () => new URLSearchParams(currentSearch),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }))
 
 import Breadcrumbs, { buildBreadcrumbs, buildDocumentTitle, humanizeSegment } from './Breadcrumbs'
 import type { ParentAppInfo } from '@/lib/hooks/use-routes'
+import { TABLE_SUB_VIEWS } from '@/lib/utils/table-sub-views'
 
 beforeEach(() => vi.stubGlobal('ResizeObserver', class {
   observe() {}
@@ -102,6 +105,30 @@ describe('buildBreadcrumbs', () => {
   })
 })
 
+describe('buildBreadcrumbs with a sub-view in the query string', () => {
+  const list = 'page=3&filter=abc&q=smith'
+
+  it.each(Object.values(TABLE_SUB_VIEWS))('$name is the last crumb and the table links back to the list as it was', (view) => {
+    const search = `${list}&view=${view.name}&${view.params.map((name) => `${name}=layout`).join('&')}`
+    const crumbs = buildBreadcrumbs('/app/person', pathToLabelMap, ancestorAppMap, search)
+    expect(crumbs.map((crumb) => crumb.label)).toEqual(['People App', 'Greetings App', 'Person', view.label])
+    expect(crumbs.at(-2)).toEqual({ path: '/app/person', label: 'Person', href: `/app/person?${list}` })
+  })
+
+  it('links back to a saved view with its own path, and to a bare list without a query string', () => {
+    const saved = buildBreadcrumbs('/app/person/savedView/3', pathToLabelMap, ancestorAppMap, new URLSearchParams('view=pivot&pivot=x'))
+    expect(saved.slice(-2).map((crumb) => crumb.label)).toEqual(['Saved View', 'Pivot'])
+    expect(saved.at(-2)?.href).toBe('/app/person/savedView/3')
+  })
+
+  it('leaves the trail alone for the list, an unknown view, and a record page that has its own view parameter', () => {
+    const plain = buildBreadcrumbs('/app/person', pathToLabelMap, ancestorAppMap)
+    expect(buildBreadcrumbs('/app/person', pathToLabelMap, ancestorAppMap, 'page=3&filter=abc')).toEqual(plain)
+    expect(buildBreadcrumbs('/app/person', pathToLabelMap, ancestorAppMap, 'view=nope')).toEqual(plain)
+    expect(buildBreadcrumbs('/app/person/7', pathToLabelMap, ancestorAppMap, 'view=pivot').map((crumb) => crumb.label)).toEqual(['People App', 'Greetings App', 'Person', '7'])
+  })
+})
+
 describe('buildDocumentTitle', () => {
   const crumbs = buildBreadcrumbs('/app/person/1', pathToLabelMap, ancestorAppMap)
 
@@ -121,6 +148,14 @@ describe('buildDocumentTitle', () => {
 describe('Breadcrumbs', () => {
   beforeEach(() => {
     currentPathname = '/app/person'
+    currentSearch = ''
+  })
+
+  it.each(Object.values(TABLE_SUB_VIEWS))('inside $name the view is the current page and the table is a link back to the list', (view) => {
+    currentSearch = `page=2&filter=abc&view=${view.name}`
+    render(<Breadcrumbs pathToLabelMap={pathToLabelMap} ancestorAppMap={ancestorAppMap} />)
+    expect(screen.getByText(view.label)).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'Person' })).toHaveAttribute('href', '/app/person?page=2&filter=abc')
   })
 
   it('renders the app hierarchy as links and the current page as text', () => {

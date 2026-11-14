@@ -141,6 +141,40 @@ export type RecordQueryAction =
   | { type: 'TOGGLE_FILTER_PANEL' }
   | { type: 'RESET_FILTER' }
   | { type: 'APPLY_VIEW'; view: ViewState }
+  | { type: 'RESTORE_URL'; url: UrlQueryState }
+
+/** The part of the query state the address carries: `page`, `pageSize`, `filter` (with a non-default sort) and `q`. */
+export interface UrlQueryState {
+  pageNum: number
+  pageSize: PageSize
+  userFilter: QQueryFilter
+  sortOrder: QFilterOrderBy[]
+  quickSearchTerm: string
+}
+
+/**
+ * Reads the query state an address carries, the inverse of the hook's URL sync.
+ *
+ * @param params - The address' query parameters.
+ * @param fallbackPageSize - Page size when the address names none (the sync omits the default).
+ * @param defaultSort - Sort when the filter carries none (the sync omits the default).
+ * @param fallbackFilter - Filter when the address carries none; an empty filter by default.
+ * @returns The state.
+ */
+export function readUrlQueryState(params: URLSearchParams, fallbackPageSize: PageSize, defaultSort: QFilterOrderBy[], fallbackFilter?: QQueryFilter | null): UrlQueryState {
+  const pageSizeParam = Number(params.get('pageSize'))
+  const pageSize: PageSize = (PAGE_SIZE_OPTIONS as readonly unknown[]).includes(pageSizeParam) ? pageSizeParam as PageSize : fallbackPageSize
+  const filterParam = params.get('filter')
+  const filter = filterParam ? deserializeFilter(filterParam, pageSize) : fallbackFilter ?? emptyFilter(pageSize)
+  const pageParam = parseInt(params.get('page') ?? '', 10)
+  return {
+    pageNum: Number.isFinite(pageParam) && pageParam > 0 ? pageParam : 1,
+    pageSize,
+    userFilter: { ...filter, orderBys: [] },
+    sortOrder: filter.orderBys?.length ? filter.orderBys : defaultSort,
+    quickSearchTerm: params.get('q') ?? '',
+  }
+}
 
 /**
  * Pure reducer for `RecordQueryState`. Any change to the result set returns to page 1.
@@ -210,13 +244,20 @@ function recordQueryReducer(state: RecordQueryState, action: RecordQueryAction):
         selectionMode: 'rows',
         subsetSize: null,
       }
+    case 'RESTORE_URL': {
+      // The address is the source here (a history step), so the page is kept, not reset.
+      const { url } = action
+      const unchanged = state.pageNum === url.pageNum && state.pageSize === url.pageSize && state.quickSearchTerm === url.quickSearchTerm
+        && JSON.stringify(state.userFilter) === JSON.stringify(url.userFilter) && JSON.stringify(state.sortOrder) === JSON.stringify(url.sortOrder)
+      return unchanged ? state : { ...state, ...url }
+    }
     default:
       return state
   }
 }
 
 /** Actions after which basic mode is checked against the filter again. */
-const BASIC_MODE_ACTIONS: ReadonlySet<RecordQueryAction['type']> = new Set(['SET_USER_FILTER', 'SET_FILTER_MODE', 'APPLY_VIEW', 'RESET_FILTER'])
+const BASIC_MODE_ACTIONS: ReadonlySet<RecordQueryAction['type']> = new Set(['SET_USER_FILTER', 'SET_FILTER_MODE', 'APPLY_VIEW', 'RESET_FILTER', 'RESTORE_URL'])
 
 /**
  * Keeps basic mode consistent with the filter (Material's
@@ -302,7 +343,7 @@ interface UseRecordQueryOptions {
  *
  * @param options - Configuration including table name, metadata, page size and variant.
  * @returns Grouped state and actions: `pagination`, `filter`, `columns`, `selection`, `data`,
- *   `joins`, `density`, and `viewState`/`applyView` for saved views.
+ *   `joins`, `density`, `viewState`/`applyView` for saved views, and `restoreFromUrl` for history steps.
  */
 export function useRecordQuery({
   tableName,
@@ -334,25 +375,19 @@ export function useRecordQuery({
   const initialStateRef = useRef<RecordQueryState | null>(null)
   if (!initialStateRef.current) {
     const isPageSize = (value: unknown): value is PageSize => (PAGE_SIZE_OPTIONS as readonly unknown[]).includes(value)
-    const pageSizeParam = Number(searchParams.get('pageSize'))
-    const pageSize: PageSize = isPageSize(pageSizeParam) ? pageSizeParam : isPageSize(initialView?.pageSize) ? initialView.pageSize : initialPageSize
-    const filterParam = searchParams.get('filter')
+    const viewPageSize: PageSize = isPageSize(initialView?.pageSize) ? initialView.pageSize : initialPageSize
+    const pageSize: PageSize = isPageSize(Number(searchParams.get('pageSize'))) ? Number(searchParams.get('pageSize')) as PageSize : viewPageSize
     const viewFilter = initialView ? { ...initialView.userFilter, orderBys: initialView.sortOrder, skip: 0, limit: pageSize } : null
-    const initialFilter = filterParam ? deserializeFilter(filterParam, pageSize) : viewFilter ?? emptyFilter(pageSize)
-    const pageParam = parseInt(searchParams.get('page') ?? '', 10)
+    const fromUrl = readUrlQueryState(new URLSearchParams(searchParams.toString()), viewPageSize, defaultSort, viewFilter)
     // the mode and added quick filters are remembered per table (Material keeps them in the stored view)
     const storedMode = readStored(filterModeKey, (v): v is 'basic' | 'advanced' => v === 'basic' || v === 'advanced')
     const storedQuickFilters = readStored(quickFilterFieldsKey, (v): v is string[] => Array.isArray(v) && v.every((name) => typeof name === 'string'))
     // Columns: the view's, else what earlier versions stored per table
     const legacy = initialView ? null : readLegacyColumnState(tableName)
     initialStateRef.current = reconcileState({
-      pageNum: Number.isFinite(pageParam) && pageParam > 0 ? pageParam : 1,
-      pageSize,
-      userFilter: { ...initialFilter, orderBys: [] },
-      quickSearchTerm: searchParams.get('q') ?? '',
+      ...fromUrl,
       filterMode: initialView?.filterMode ?? storedMode ?? 'basic',
       quickFilterFieldNames: (initialView?.quickFilterFieldNames ?? storedQuickFilters ?? []).filter((name) => Boolean(tableMetaData && resolveField(tableMetaData, name))),
-      sortOrder: initialFilter.orderBys?.length ? initialFilter.orderBys : defaultSort,
       columnVisibility: initialView?.columnVisibility ?? legacy?.columnVisibility ?? (tableMetaData ? defaultColumnVisibility(tableMetaData) : {}),
       columnOrder: initialView?.columnOrder ?? legacy?.columnOrder ?? [],
       columnWidths: initialView?.columnWidths ?? legacy?.columnWidths ?? {},
@@ -577,6 +612,14 @@ export function useRecordQuery({
   const toggleFilterPanel = useCallback(() => dispatch({ type: 'TOGGLE_FILTER_PANEL' }), [])
   const resetFilter = useCallback(() => dispatch({ type: 'RESET_FILTER' }), [])
   const applyView = useCallback((view: ViewState) => dispatch({ type: 'APPLY_VIEW', view }), [])
+  /**
+   * Takes the filter, sort, quick search, page and page size from an address the browser moved to
+   * (Back or Forward). Only a history step calls it: the hook's own changes go the other way.
+   */
+  const restoreFromUrl = useCallback(
+    (search: string) => dispatch({ type: 'RESTORE_URL', url: readUrlQueryState(new URLSearchParams(search), initialPageSize, defaultSort) }),
+    [initialPageSize, defaultSort]
+  )
 
   const viewState = useMemo<ViewState>(() => ({
     userFilter: state.userFilter,
@@ -649,5 +692,6 @@ export function useRecordQuery({
     setDensity,
     viewState,
     applyView,
+    restoreFromUrl,
   }
 }

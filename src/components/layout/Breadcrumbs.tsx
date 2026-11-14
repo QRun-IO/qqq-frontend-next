@@ -20,12 +20,13 @@
 
 'use client'
 
-import React from 'react'
+import React, { Suspense } from 'react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useSearchParams } from 'next/navigation'
 import { Home } from 'lucide-react'
 
 import type { ParentAppInfo } from '@/lib/hooks/use-routes'
+import { listSearch, tableSubView } from '@/lib/utils/table-sub-views'
 
 /**
  * Props for the Breadcrumbs component.
@@ -47,6 +48,8 @@ export interface Breadcrumb {
   path: string
   /** Human-readable label. */
   label: string
+  /** Where the crumb links when that is more than its path: the list behind a sub-view keeps its query string. */
+  href?: string
 }
 
 /** Labels for the fixed sub-page segments under a table or record. */
@@ -102,15 +105,21 @@ export function humanizeSegment(segment: string): string {
  * and `/app/{table}/{id}/{process}` URLs) takes that object's label; other
  * segments without a label are humanized, except a record id, which stays as is.
  *
+ * A sub-view of a record list lives in the query string, not the path (`?view=correlation`, see
+ * `table-sub-views`). With `search`, an open sub-view becomes the last crumb, and the list's own
+ * crumb before it links back to the list with the rest of the query string (filter, sort, page).
+ *
  * @param pathname - Current browser path.
  * @param pathToLabelMap - Route path → label.
  * @param ancestorAppMap - Node path → enclosing apps.
+ * @param search - Current query string; omit to build the trail from the path alone.
  * @returns Breadcrumbs from the outermost app to the current page.
  */
 export function buildBreadcrumbs(
   pathname: string,
   pathToLabelMap: Record<string, string>,
-  ancestorAppMap: Record<string, ParentAppInfo[]> = {}
+  ancestorAppMap: Record<string, ParentAppInfo[]> = {},
+  search?: URLSearchParams | string | null
 ): Breadcrumb[] {
   const segments = pathname.split('/').filter(Boolean)
   if (segments[0] !== 'app' || segments.length < 2) return []
@@ -132,6 +141,14 @@ export function buildBreadcrumbs(
     const label = pathToLabelMap[path] ?? SEGMENT_LABELS[segment] ?? pathToLabelMap[`/app/${encodeURIComponent(decoded)}`]
       ?? (index === 0 ? decoded : humanizeSegment(decoded))
     crumbs.push({ path, label })
+  }
+
+  // Only a record list hosts sub-views: the table itself, or one of its saved views.
+  const subView = rest.length === 0 || rest[0] === 'savedView' ? tableSubView(search) : undefined
+  if (subView) {
+    const list = crumbs[crumbs.length - 1]
+    crumbs[crumbs.length - 1] = { ...list, href: `${list.path}${listSearch(search)}` }
+    crumbs.push({ path: `${list.path}?view=${subView.name}`, label: subView.label })
   }
   return crumbs
 }
@@ -155,14 +172,43 @@ export function buildDocumentTitle(crumbs: Breadcrumb[], pageTitle: string | und
 /**
  * Renders a horizontal breadcrumb trail for the current page.
  *
+ * The trail follows the query string as well as the path, so a sub-view of a record list shows as
+ * the current page with the list as a link back. The query string is read inside a Suspense
+ * boundary (a static export cannot prerender it); until it is known the trail is built from the
+ * path alone.
+ *
  * @param props - Component properties.
  * @returns A `<nav aria-label="Breadcrumb">` element with slash-separated
  *   `<Link>` crumbs (ancestor pages) followed by a `<span aria-current="page">`
  *   for the current page, or `null` on the dashboard root and before labels load.
  */
-export default function Breadcrumbs({ pathToLabelMap, ancestorAppMap = {}, homePath = '/app' }: BreadcrumbsProps) {
+export default function Breadcrumbs(props: BreadcrumbsProps) {
+  return (
+    <Suspense fallback={<BreadcrumbTrail {...props} search={null} />}>
+      <BreadcrumbsForLocation {...props} />
+    </Suspense>
+  )
+}
+
+/**
+ * Reads the query string for {@link Breadcrumbs}.
+ *
+ * @param props - Component properties.
+ * @returns The trail for the current path and query string.
+ */
+function BreadcrumbsForLocation(props: BreadcrumbsProps) {
+  return <BreadcrumbTrail {...props} search={useSearchParams()} />
+}
+
+/**
+ * The trail itself.
+ *
+ * @param props - Component properties, and the query string when it is known.
+ * @returns The `<nav>`, or `null`.
+ */
+function BreadcrumbTrail({ pathToLabelMap, ancestorAppMap = {}, homePath = '/app', search }: BreadcrumbsProps & { search: URLSearchParams | null }) {
   const pathname = usePathname()
-  const breadcrumbs = buildBreadcrumbs(pathname, pathToLabelMap, ancestorAppMap)
+  const breadcrumbs = buildBreadcrumbs(pathname, pathToLabelMap, ancestorAppMap, search)
   const hasLabels = Object.keys(pathToLabelMap).length > 0
 
   // Until metadata supplies labels, raw URL segments would flash in place of labels
@@ -186,7 +232,8 @@ export default function Breadcrumbs({ pathToLabelMap, ancestorAppMap = {}, homeP
         <Home className="h-4 w-4" aria-hidden="true" />
       </Link>
       {/* Every crumb stays a link, in order. A long label truncates with an ellipsis (full text in the title) and the
-          trail wraps onto another line instead of scrolling or hiding crumbs. */}
+          trail wraps onto another line instead of scrolling or hiding crumbs. Accessibility: the last crumb is text
+          with aria-current="page"; every crumb before it, including the list behind an open sub-view, is a link. */}
       {breadcrumbs.map((crumb, index) => (
         <React.Fragment key={crumb.path + index}>
           <span className="shrink-0 text-muted-foreground/60" aria-hidden="true">/</span>
@@ -202,7 +249,7 @@ export default function Breadcrumbs({ pathToLabelMap, ancestorAppMap = {}, homeP
           ) : (
             <Link
               title={crumb.label}
-              href={crumb.path}
+              href={crumb.href ?? crumb.path}
               className="min-w-0 max-w-[10rem] truncate text-muted-foreground hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-w-11 pointer-coarse:py-3 pointer-coarse:text-center"
               data-qqq-id={`breadcrumb-link-${index}`}
             >
