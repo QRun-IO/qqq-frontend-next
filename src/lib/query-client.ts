@@ -113,11 +113,14 @@ function failureMessage(error: unknown, status: number | undefined, context: 'qu
  * 401 responses are silently ignored — the axios interceptor already redirects
  * to login, so surfacing a toast would be redundant and confusing.
  *
+ * A background request (see {@link BACKGROUND_REQUEST}) is logged the same way and shows no banner.
+ *
  * @param error - The unknown error thrown by the query or mutation.
  * @param context - `'query'` or `'mutation'` — selects message wording.
  * @param queryKey - The failed query's key; only its namespace (a word from the code) is read.
+ * @param background - True for a request the page made on its own; it is logged, never shown.
  */
-function handleQueryError(error: unknown, context: 'query' | 'mutation', queryKey?: readonly unknown[]): void {
+function handleQueryError(error: unknown, context: 'query' | 'mutation', queryKey?: readonly unknown[], background = false): void {
   // A cancelled request (an axios cancel, an aborted `fetch`, or a response discarded because
   // the session ended at logout) has no result to report.
   if (isCancel(error) || (error as { name?: unknown } | null)?.name === 'AbortError') return
@@ -148,7 +151,10 @@ function handleQueryError(error: unknown, context: 'query' | 'mutation', queryKe
     name: error instanceof Error ? error.name : undefined,
     request,
     area,
+    ...(background ? { background } : {}),
   })
+  // Nothing the person did failed, and the page works without it: no banner.
+  if (background) return
 
   const sameForEveryRequest = status === undefined && gotNoResponse(error)
   toast.error(message, { id: `request-failed:${message}:${sameForEveryRequest ? '' : (description ?? '')}`, description })
@@ -191,7 +197,8 @@ function exponentialBackoff(attemptIndex: number): number {
  * - 10-minute GC time keeps recently visited pages snappy when navigating back.
  * - Smart query retry: never retries 4xx errors; retries server errors up to 3 times. Mutations are not retried.
  * - Global `QueryCache.onError` and `MutationCache.onError` surface toast notifications
- *   for all unhandled API errors without requiring per-call error handling.
+ *   for all unhandled API errors without requiring per-call error handling, except for
+ *   background requests ({@link BACKGROUND_REQUEST}), which are only logged.
  * - Pending queries are included in dehydration so SSR can pass them to the client shell.
  */
 /**
@@ -212,16 +219,40 @@ function handlesOwnErrors(meta: Record<string, unknown> | undefined): boolean {
   return meta?.handlesOwnErrors === true
 }
 
+/**
+ * Meta flag for a request the page makes on its own, for something the page works without: a
+ * poll that keeps an indicator fresh (presence, the notification bell, the jobs tray, the
+ * assistant's unread count) or a write nobody asked for (noting a recently viewed record).
+ *
+ * The rule: a background request never raises the global error banner. The person did nothing
+ * that failed and can do nothing about it, and a poll would raise the banner again on every
+ * attempt. The failure is still logged to the console, and the indicator it feeds shows its own
+ * quiet state or nothing until a later attempt succeeds. A request the person started (opening a
+ * page, saving, running something) is never a background request.
+ */
+export const BACKGROUND_REQUEST = { backgroundRequest: true } as const
+
+/**
+ * Whether a query or mutation is a background request.
+ *
+ * @param meta - The query or mutation `meta` object.
+ * @returns `true` when `meta.backgroundRequest` is set.
+ */
+function isBackgroundRequest(meta: Record<string, unknown> | undefined): boolean {
+  return meta?.backgroundRequest === true
+}
+
 export const queryClient = new QueryClient({
   queryCache: new QueryCache({
-    // Queries that render their own error state (records, widgets) opt out with HANDLES_OWN_ERRORS.
+    // Queries that render their own error state (records, widgets) opt out with HANDLES_OWN_ERRORS;
+    // background requests (polls for an indicator) are logged without a banner (BACKGROUND_REQUEST).
     onError: (error, query) => {
-      if (!handlesOwnErrors(query.meta)) handleQueryError(error, 'query', query.queryKey)
+      if (!handlesOwnErrors(query.meta)) handleQueryError(error, 'query', query.queryKey, isBackgroundRequest(query.meta))
     },
   }),
   mutationCache: new MutationCache({
     onError: (error, _variables, _context, mutation) => {
-      if (!handlesOwnErrors(mutation.meta)) handleQueryError(error, 'mutation')
+      if (!handlesOwnErrors(mutation.meta)) handleQueryError(error, 'mutation', undefined, isBackgroundRequest(mutation.meta))
     },
   }),
   defaultOptions: {

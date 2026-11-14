@@ -20,7 +20,7 @@ import { useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { listJobs } from '@/lib/api/jobs'
 import { useUiApiFeatureSupported } from '@/lib/api/ui-api-extensions'
-import { queryKeys } from '@/lib/query-client'
+import { BACKGROUND_REQUEST, queryKeys } from '@/lib/query-client'
 import { useMetaData } from './use-metadata'
 import { useRealtimeChannel } from './use-realtime-channel'
 import { jobAccessDenied, useJobVisibility } from './use-job-progress'
@@ -41,11 +41,14 @@ export function useJobsInstalled() {
 /** Observes a job list with realtime refresh and a ten-second visible-tab fallback.
  * @param enabled - Capability/access gate.
  * @param filter - Mine by default; admin scope is explicitly requested by the Jobs page.
+ * @param background - True for the header's count, which is polled on every page: its failures
+ *   raise no error banner. The Jobs page, which the person opened, leaves it false.
  * @returns Query state.
  */
 export function useMyJobs(
   enabled: boolean,
-  filter: JobListFilter = { scope: 'mine', state: 'all', limit: 20 }
+  filter: JobListFilter = { scope: 'mine', state: 'all', limit: 20 },
+  background = false
 ) {
   const visible = useJobVisibility()
   const query = useQuery({
@@ -67,6 +70,7 @@ export function useMyJobs(
       visible && q.state.data !== null && !jobAccessDenied(q.state.error) ? 10_000 : false,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: false,
+    meta: background ? BACKGROUND_REQUEST : undefined,
   })
   const { refetch } = query
   const denied = query.data === null || jobAccessDenied(query.error)

@@ -32,7 +32,7 @@ import { useQuery } from '@tanstack/react-query'
 
 import { useUiApiExtensionInstalled, UI_API_EXTENSION } from '@/lib/api/ui-api-extensions'
 import { getAlertsInboxSummary } from '@/lib/api/alerts'
-import { queryKeys } from '@/lib/query-client'
+import { BACKGROUND_REQUEST, queryKeys } from '@/lib/query-client'
 import type { AlertsInboxSummary } from '@/types/alerts'
 import type { QInstance } from '@/types/metadata'
 import { HEADER_BADGE_CLASS, HEADER_BUTTON_CLASS, HeaderIconAnchor } from '@/components/layout/HeaderMenu'
@@ -99,6 +99,8 @@ export function useAlertsInbox(enabled: boolean) {
     staleTime: 30_000,
     refetchInterval: (query) => pollDelay(query.state.data, failures),
     refetchIntervalInBackground: false,
+    // A poll for the bell's badge: a failure leaves the bell as it was and raises no banner.
+    meta: BACKGROUND_REQUEST,
     refetchOnWindowFocus: (query) => (query.state.data === null ? false : 'always'),
   })
 }

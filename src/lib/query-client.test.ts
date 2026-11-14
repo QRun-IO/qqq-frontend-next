@@ -22,7 +22,7 @@ import { act, cleanup, render, waitFor } from '@testing-library/react'
 import { AxiosError, AxiosHeaders, CanceledError, type InternalAxiosRequestConfig } from 'axios'
 import { Toaster, toast } from 'sonner'
 
-import { HANDLES_OWN_ERRORS, queryClient, queryKeys } from './query-client'
+import { BACKGROUND_REQUEST, HANDLES_OWN_ERRORS, queryClient, queryKeys } from './query-client'
 
 describe('queryKeys factory', () => {
   it('all() returns root key', () => {
@@ -145,9 +145,10 @@ async function failQuery(error: unknown, queryKey: readonly unknown[] = queryKey
  * Fails a mutation through the shared client, as a component's `useMutation` would.
  *
  * @param error - What the mutation function rejects with.
+ * @param meta - The mutation's meta.
  */
-async function failMutation(error: unknown): Promise<void> {
-  await queryClient.getMutationCache().build(queryClient, { mutationFn: () => Promise.reject(error) }).execute(undefined).catch(() => undefined)
+async function failMutation(error: unknown, meta?: Record<string, unknown>): Promise<void> {
+  await queryClient.getMutationCache().build(queryClient, { mutationFn: () => Promise.reject(error), meta }).execute(undefined).catch(() => undefined)
 }
 
 describe('global error banner', () => {
@@ -289,6 +290,32 @@ describe('global error banner', () => {
     await failQuery(axiosError(QUERY), queryKeys.tableRecords('order'), HANDLES_OWN_ERRORS)
     expect(banner).not.toHaveBeenCalled()
     expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('shows no banner for a background request, whatever failed, and still logs it', async () => {
+    const PRESENCE = { method: 'get', url: '/qbit/collaboration/presence?table=order' }
+    const recovering = { status: 503, data: { error: 'Presence is recovering; active viewers are rejoining. Please retry.' } }
+    await failQuery(axiosError(PRESENCE, recovering), queryKeys.collaborationResource('order', '', 'presence'), BACKGROUND_REQUEST)
+    await failQuery(axiosError(PRESENCE), queryKeys.collaborationResource('order', '', 'presence'), BACKGROUND_REQUEST)
+    await failQuery(axiosError(PRESENCE, { status: 403, data: { error: 'Not yours' } }), queryKeys.collaborationResource('order', '', 'presence'), BACKGROUND_REQUEST)
+    await failMutation(axiosError({ method: 'post', url: '/qbit/collaboration/recents' }, recovering), BACKGROUND_REQUEST)
+    render(React.createElement(Toaster))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+
+    expect(banner).not.toHaveBeenCalled()
+    expect(shown()).toEqual([])
+    expect(warn.mock.calls).toEqual([
+      ['[API] Request failed:', { context: 'query', status: 503, code: 'ERR_BAD_REQUEST', name: 'AxiosError', request: 'GET /qqq/v1/qbit/collaboration/presence', area: 'collaboration', background: true }],
+      ['[API] Request failed:', { context: 'query', status: undefined, code: 'ERR_NETWORK', name: 'AxiosError', request: 'GET /qqq/v1/qbit/collaboration/presence', area: 'collaboration', background: true }],
+      ['[API] Request failed:', { context: 'query', status: 403, code: 'ERR_BAD_REQUEST', name: 'AxiosError', request: 'GET /qqq/v1/qbit/collaboration/presence', area: 'collaboration', background: true }],
+      ['[API] Request failed:', { context: 'mutation', status: 503, code: 'ERR_BAD_REQUEST', name: 'AxiosError', request: 'POST /qqq/v1/qbit/collaboration/recents', area: undefined, background: true }],
+    ])
+  })
+
+  it('still shows the banner for the same failure of a request the person started', async () => {
+    const recovering = { status: 503, data: { error: 'Presence is recovering; active viewers are rejoining. Please retry.' } }
+    await failQuery(axiosError({ method: 'get', url: '/qbit/collaboration/presence?table=order' }, recovering), queryKeys.collaborationResource('order', '', 'presence'))
+    expect(banners()).toEqual([['Server error — retrying…', 'GET /qqq/v1/qbit/collaboration/presence (HTTP 503)']])
   })
 
   it('logs the technical detail once per failure, without message, body, headers or query string', async () => {

@@ -98,10 +98,10 @@ it('reports failed renewals even when reads succeed, and recovers on a successfu
   )
   const hook = renderHook(() => useCollaborationPresence('person', '1'), { wrapper })
   await act(() => vi.advanceTimersByTimeAsync(10))
-  expect(hook.result.current.unavailable).toBe(true)
+  expect(hook.result.current.reconnecting).toBe(true)
   expect(hook.result.current.viewers).toEqual([])
   await act(() => vi.advanceTimersByTimeAsync(20000))
-  expect(hook.result.current.unavailable).toBe(false)
+  expect(hook.result.current.reconnecting).toBe(false)
   expect(api.openPresenceLease).toHaveBeenCalledTimes(1)
   hook.unmount()
 })
@@ -127,7 +127,7 @@ it('ignores a failed renewal from the previous record', async () => {
   await act(async () => {
     rejectOld(new Error('Old request failed'))
   })
-  expect(hook.result.current.unavailable).toBe(false)
+  expect(hook.result.current.reconnecting).toBe(false)
   hook.unmount()
 })
 
@@ -174,7 +174,7 @@ it('rejoins once with a new handle after an explicit lease expiry', async () => 
     ['lease:1', 1],
     ['lease:2', 1],
   ])
-  expect(hook.result.current.unavailable).toBe(false)
+  expect(hook.result.current.reconnecting).toBe(false)
   hook.unmount()
 })
 
@@ -207,7 +207,7 @@ it('bounds immediate rejoin attempts when replacement leases also expire', async
   const hook = renderHook(() => useCollaborationPresence('person', '1'), { wrapper })
   await act(() => vi.advanceTimersByTimeAsync(0))
   expect(api.openPresenceLease).toHaveBeenCalledTimes(2)
-  expect(hook.result.current.unavailable).toBe(true)
+  expect(hook.result.current.reconnecting).toBe(true)
   hook.unmount()
 })
 

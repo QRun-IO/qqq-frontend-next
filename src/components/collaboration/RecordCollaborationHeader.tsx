@@ -27,7 +27,7 @@ import { queryKeys } from '@/lib/query-client'
 import { updateRecord } from '@/lib/api/tables'
 import { recordVersion } from '@/lib/utils/record-version'
 import { pluralize } from '@/lib/utils/string-utils'
-import { PresenceAvatars } from './PresenceAvatars'
+import { PresenceAvatars, PresenceReconnecting } from './PresenceAvatars'
 import { CollaborationDialog, collaborationButton } from './CollaborationDialog'
 import { PeoplePicker } from './PeoplePicker'
 const Share = dynamic(() => import('./ShareDialog').then((m) => m.ShareDialog), { ssr: false })
@@ -107,7 +107,9 @@ export function RecordCollaborationHeader({
       data-qqq-id="record-collaboration-header"
     >
       {presence.viewers.length > 0 && <PresenceAvatars viewers={presence.viewers} />}
-      {presence.unavailable && <span role="status">Presence temporarily unavailable</span>}
+      {/* Nobody else here looks like nothing, so a lost connection does too; it is only said when
+          the people who were shown had to be taken away. */}
+      {presence.hadViewers && <PresenceReconnecting />}
       {(owner != null || assignee != null) && (
         <dl className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {owner != null && (
@@ -195,11 +197,12 @@ export function TablePresence({ table, available }: { table: QTableMetaData; ava
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm" data-qqq-id="table-presence">
       <PresenceAvatars viewers={presence.viewers} />
-      <span role={presence.unavailable ? 'status' : undefined}>
-        {presence.unavailable
-          ? 'Presence temporarily unavailable'
-          : `${pluralize(presence.viewers.length, 'person', 'people')} viewing`}
-      </span>
+      {/* The count is always here, so its place says when the count is not known for now. */}
+      {presence.reconnecting ? (
+        <PresenceReconnecting />
+      ) : (
+        <span>{`${pluralize(presence.viewers.length, 'person', 'people')} viewing`}</span>
+      )}
     </div>
   )
 }

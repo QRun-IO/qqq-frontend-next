@@ -34,7 +34,7 @@ const JobsPopover = lazy(() => import('./JobsPopover'))
  */
 export function JobsHeaderButton() {
   const installed = useJobsInstalled()
-  const active = useMyJobs(installed, { scope: 'mine', state: 'active', limit: 20 })
+  const active = useMyJobs(installed, { scope: 'mine', state: 'active', limit: 20 }, true)
   const [open, setOpen] = useState(false)
   const recent = useMyJobs(installed && open, { scope: 'mine', state: 'recent', limit: 5 })
   const trigger = useRef<HTMLButtonElement>(null)

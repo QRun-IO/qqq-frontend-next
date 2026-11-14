@@ -25,7 +25,7 @@
 import { useEffect, useRef } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { CollaborationTarget } from '@/types/collaboration'
-import { queryKeys } from '@/lib/query-client'
+import { BACKGROUND_REQUEST, queryKeys } from '@/lib/query-client'
 
 /** The API module, imported once (concurrent first calls share one import). */
 let apiModule: Promise<typeof import('@/lib/api/collaboration')> | undefined
@@ -66,6 +66,9 @@ export function useRecordRecentView(target: CollaborationTarget) {
   const { mutate } = useMutation({
     mutationFn: async (recent: CollaborationTarget) => (await api()).recordRecent(recent),
     onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.collaborationRecentsRoot() }),
+    // Written on every table and record the person opens, without their asking: a failure costs
+    // one entry in their recents and raises no error banner.
+    meta: BACKGROUND_REQUEST,
   })
   const { targetType, targetName, recordId } = target
   useEffect(() => {

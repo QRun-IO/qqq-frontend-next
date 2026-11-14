@@ -14,7 +14,14 @@
  * limitations under the License.
  */
 
-/** @file Ephemeral presence leases with focus changes, polling fallback and realtime refresh. */
+/**
+ * @file Ephemeral presence leases with focus changes, polling fallback and realtime refresh.
+ *
+ * Presence is not essential to the page it sits on. Its requests are background requests (no
+ * global error banner), and while the server cannot answer (it answers 503 for a while after its
+ * shared store restarts) the hook reports `reconnecting` and tries again with backoff and jitter
+ * until an attempt succeeds.
+ */
 'use client'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -27,9 +34,15 @@ import {
   getPresence,
   beaconPresence,
 } from '@/lib/api/collaboration'
-import { queryKeys } from '@/lib/query-client'
+import { BACKGROUND_REQUEST, queryKeys } from '@/lib/query-client'
 import { QContext } from '@/lib/context/q-context'
+import { backoffDelay } from '@/lib/utils/backoff'
 import { useRealtimeChannel } from './use-realtime-channel'
+
+/** A healthy presence poll, and a healthy lease renewal, repeat at this interval. */
+export const PRESENCE_INTERVAL_MS = 20_000
+/** After a failure the next attempt waits 2.5 to 5 s, then twice as long per failure, up to a minute. */
+export const PRESENCE_BACKOFF = { baseMs: 5_000, maxMs: 60_000 } as const
 
 /** Deduplicates tabs, excludes the current user, and prefers editing leases.
  * @param viewers - Snapshot entries.
@@ -49,7 +62,8 @@ export function otherViewers(viewers: PresenceViewer[], userId?: string) {
  * @param editing - Form open.
  * @param fieldName - Focused form field.
  * @param enabled - PRESENCE is installed and enabled.
- * @returns Other viewers and query state.
+ * @returns Other viewers and query state; `reconnecting` while the server cannot answer, and
+ *   `hadViewers` when other people were shown at the moment the connection was lost.
  */
 export function useCollaborationPresence(
   table: string,
@@ -66,11 +80,27 @@ export function useCollaborationPresence(
   const userId = useContext(QContext)?.userId
   const cache = useQueryClient()
   const key = queryKeys.collaborationResource(table, pk ?? '', 'presence')
+  // The wait before the next poll is decided once per attempt (the jitter must not change on a
+  // re-render): the usual interval after a success, a longer and longer one after failures.
+  const poll = useRef({ failures: 0, delay: PRESENCE_INTERVAL_MS as number })
   const query = useQuery({
     queryKey: key,
-    queryFn: () => getPresence({ table, pk }),
+    queryFn: async () => {
+      try {
+        const snapshot = await getPresence({ table, pk })
+        poll.current = { failures: 0, delay: PRESENCE_INTERVAL_MS }
+        return snapshot
+      } catch (error) {
+        const failures = poll.current.failures + 1
+        poll.current = { failures, delay: backoffDelay(failures, PRESENCE_BACKOFF) }
+        throw error
+      }
+    },
     enabled: enabled && !ended,
-    refetchInterval: 20000,
+    // One attempt per poll: the next poll is the retry, and it backs off.
+    retry: false,
+    refetchInterval: () => poll.current.delay,
+    meta: BACKGROUND_REQUEST,
   })
   useRealtimeChannel(
     pk ? `record:${table}:${pk}` : `table:${table}`,
@@ -101,10 +131,20 @@ export function useCollaborationPresence(
     let sequence = 0
     let generation = 0
     let opening = false
+    let failures = 0
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // Every beat schedules the next one: the usual interval after a success, backoff with jitter
+    // after a failure (a fixed short interval would keep knocking on a server that is recovering).
+    const schedule = (delay: number) => {
+      clearTimeout(timer)
+      if (active && visible) timer = setTimeout(() => void heartbeat(), delay)
+    }
     const heartbeat = async (rejoining = false) => {
       if (!active || !visible || opening) return
+      clearTimeout(timer)
       const requestGeneration = generation
       let requestSequence = sequence
+      let next: number = PRESENCE_INTERVAL_MS
       try {
         if (!connectionId) {
           opening = true
@@ -129,6 +169,9 @@ export function useCollaborationPresence(
           fieldName: focus.current.fieldName,
         })
         if (active && visible && generation === requestGeneration && sequence === requestSequence) {
+          failures = 0
+          // a renewal carries the snapshot too, so the poll is healthy again as well
+          poll.current = { failures: 0, delay: PRESENCE_INTERVAL_MS }
           setRenewalFailed(false)
           cache.setQueryData(queryKeys.collaborationResource(table, pk ?? '', 'presence'), snapshot)
         }
@@ -144,17 +187,21 @@ export function useCollaborationPresence(
         ) {
           connectionId = undefined
           generation++
-          if (!rejoining) void heartbeat(true)
+          // An expired lease is rejoined at once; only a rejoin that fails too backs off.
+          if (!rejoining) {
+            void heartbeat(true)
+            return
+          }
         }
+        next = backoffDelay(++failures, PRESENCE_BACKOFF)
+      } finally {
+        schedule(next)
       }
     }
     refresh.current = () => {
       void heartbeat()
     }
     void heartbeat()
-    const timer = setInterval(() => {
-      void heartbeat()
-    }, 20000)
     const release = (beacon: boolean) => {
       generation++
       opening = false
@@ -172,6 +219,7 @@ export function useCollaborationPresence(
     }
     const hide = () => {
       visible = false
+      clearTimeout(timer)
       release(true)
     }
     const show = () => {
@@ -186,7 +234,7 @@ export function useCollaborationPresence(
       active = false
       release(false)
       refresh.current = () => undefined
-      clearInterval(timer)
+      clearTimeout(timer)
       window.removeEventListener('pagehide', hide)
       window.removeEventListener('pageshow', show)
       document.removeEventListener('visibilitychange', visibility)
@@ -195,12 +243,13 @@ export function useCollaborationPresence(
   useEffect(() => {
     refresh.current()
   }, [editing, fieldName])
+  const reconnecting = enabled && !ended && (query.isError || renewalFailed)
+  // the last snapshot the server gave; while reconnecting it may no longer be true, so it is not shown
+  const known = enabled && !ended ? otherViewers(query.data?.viewers ?? [], userId) : []
   return {
     ...query,
-    unavailable: enabled && !ended && (query.isError || renewalFailed),
-    viewers:
-      enabled && !ended && !query.isError && !renewalFailed
-        ? otherViewers(query.data?.viewers ?? [], userId)
-        : [],
+    reconnecting,
+    hadViewers: reconnecting && known.length > 0,
+    viewers: reconnecting ? [] : known,
   }
 }
