@@ -32,6 +32,13 @@ export const AUDIT_PROCESS_NAME = 'GetAuditsForRecord'
 export const AUDIT_TABLE_NAME = 'audit'
 /** Most audit rows read for one record, as in the Material dashboard. */
 export const AUDIT_LIMIT = 1000
+/**
+ * How long the server may take to answer the audit process in the same request. Without it the
+ * server waits 3 seconds and then answers that the run continues as a job, which this read does
+ * not follow, so a history that took longer than 3 seconds ended as an error. 25 seconds is under
+ * the API client's own 30 second limit.
+ */
+export const AUDIT_STEP_TIMEOUT_MILLIS = 25_000
 
 /** How a record's audits can be read by the current user, if at all. */
 export type AuditSource = 'process' | 'table' | null
@@ -63,6 +70,8 @@ interface ProcessCompleteResponse {
   values?: Record<string, unknown>
   error?: string
   userFacingError?: string
+  /** Present when the run outlived the step timeout and continues as a job. */
+  jobUUID?: string
 }
 
 /** Audit entries plus the optional count when the 1,000-detail cap was reached. */
@@ -90,9 +99,11 @@ export async function getAuditRecords(source: Exclude<AuditSource, null>, tableN
     if (!processName) throw new Error('Audit process is unavailable.')
     const formData = new FormData()
     formData.append('values', JSON.stringify({ tableName, recordId: String(primaryKey), isSortAscending, limit: AUDIT_LIMIT }))
+    formData.append('stepTimeoutMillis', String(AUDIT_STEP_TIMEOUT_MILLIS))
     const response = await apiClient.post<ProcessCompleteResponse>(`/processes/${encodeURIComponent(processName)}/init`, formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     })
+    if (response?.jobUUID && !response.values) throw new Error('The audit history is taking too long to load.')
     if (response?.type === 'ERROR' || (response?.type !== 'COMPLETE' && !response?.values)) {
       throw new Error(getErrorMessage(response, 'Error loading audits'))
     }

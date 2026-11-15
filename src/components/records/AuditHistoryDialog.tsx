@@ -22,7 +22,7 @@
 
 import React, { useEffect, useState } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
-import { ArrowDown, ArrowUp, History, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, Copy, History, X } from 'lucide-react'
 
 import type { QAuditRecord, QTableMetaData } from '@/types'
 import type { AuditSource } from '@/lib/api/audits'
@@ -127,11 +127,21 @@ export function AuditHistoryDialog({ open, onOpenChange, source, tableMetaData, 
   const { auditRecords, total, isLoading, isError, error } = useAuditRecords({ capabilities: tableMetaData.clientCapabilities,
     source, tableName: tableMetaData.name, primaryKey, enabled: open && sortReady, isSortAscending,
   })
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => setCopied(false), 2000)
+    return () => clearTimeout(timer)
+  }, [copied])
 
   let status: string
   if (isLoading) status = 'Loading audits...'
   else if (isError) status = getErrorStatusCode(error) === 403 ? 'You do not have permission to view audits' : 'Error loading audits'
   else status = countSentence(auditRecords.length, total)
+  const isEmpty = !isLoading && !isError && auditRecords.length === 0
+  const heading = `Audit for ${tableMetaData.label}: ${recordLabel}`
+  // what the copy button copies is what the heading may have cut short
+  const copyLabel = recordLabel === String(primaryKey) ? 'Copy record ID' : 'Copy record label'
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
@@ -152,10 +162,23 @@ export function AuditHistoryDialog({ open, onOpenChange, source, tableMetaData, 
             'rounded-xl border border-border bg-card shadow-lg focus:outline-none'
           )}
         >
-          <div className="flex items-center justify-between gap-3 border-b border-border px-6 py-4">
-            <DialogPrimitive.Title className="text-lg font-semibold tracking-tight text-foreground">
-              Audit for {tableMetaData.label}: {recordLabel}
+          {/* The heading takes the space the controls leave (`minmax(0,1fr)` lets it shrink below its
+              text), so a long record identifier wraps inside the card, at any character, instead of
+              pushing the sort and close buttons out of it. Past three lines it is cut with an
+              ellipsis; the whole text stays in its `title`, in the dialog's accessible name, and on
+              the copy button. */}
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 border-b border-border px-4 py-4 sm:gap-x-3 sm:px-6" data-qqq-id="audit-history-header">
+            <DialogPrimitive.Title title={heading} data-qqq-id="audit-history-title"
+              className="line-clamp-3 min-w-0 pt-1 text-lg font-semibold leading-snug tracking-tight text-foreground [overflow-wrap:anywhere]">
+              {heading}
             </DialogPrimitive.Title>
+            <div className="flex shrink-0 items-center gap-1" data-qqq-id="audit-history-controls">
+            <button type="button" aria-label={copied ? `${copyLabel}: copied` : copyLabel} title={copyLabel}
+              onClick={() => { void navigator.clipboard?.writeText(recordLabel).then(() => setCopied(true), () => setCopied(false)) }}
+              data-qqq-id="button-audit-copy-record"
+              className="rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring">
+              {copied ? <Check className="h-4 w-4 text-green-600 dark:text-green-400" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
+            </button>
             <div className="flex shrink-0 items-center gap-1" role="group" aria-label="Audit sort order">
               <button type="button" aria-label="Sort by time ascending (oldest to newest)" aria-pressed={isSortAscending}
                 onClick={() => { setSortAscending(true); localStorage.setItem('audit.sortDirection', 'true') }}
@@ -177,17 +200,21 @@ export function AuditHistoryDialog({ open, onOpenChange, source, tableMetaData, 
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </DialogPrimitive.Close>
+            </div>
           </div>
 
+          {/* One status element for every state (the dialog is described by it). With audits it is a
+              line above the list. With none it is the whole body: a small icon and the sentence as
+              one centered block, with no list and no empty band under it. */}
           <p id="audit-history-status" role={isError ? 'alert' : 'status'} data-qqq-id="audit-history-status"
-            className={cn('border-b border-border px-6 py-3 text-sm', isError ? 'text-destructive' : 'text-muted-foreground')}>
+            data-empty={isEmpty ? 'true' : undefined}
+            className={cn('px-4 text-sm sm:px-6', isError ? 'text-destructive' : 'text-muted-foreground',
+              isEmpty ? 'flex flex-col items-center gap-2 py-8 text-center' : 'py-3', auditRecords.length > 0 && 'border-b border-border')}>
+            {isEmpty && <History className="h-6 w-6 text-muted-foreground/60" aria-hidden="true" />}
             {status}
           </p>
 
-          <div className="flex-1 overflow-y-auto px-6 py-4">
-            {!isLoading && !isError && auditRecords.length === 0 && (
-              <History className="mx-auto h-10 w-10 text-muted-foreground/30" aria-hidden="true" />
-            )}
+          {auditRecords.length > 0 && <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6">
             <ol aria-label="Audits">
               {groupAuditsByDate(auditRecords).map((group) => (
                 <li key={`${localAuditDate(group[0].timestamp)}-${group[0].id}`}>
@@ -197,7 +224,7 @@ export function AuditHistoryDialog({ open, onOpenChange, source, tableMetaData, 
                 </li>
               ))}
             </ol>
-          </div>
+          </div>}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
