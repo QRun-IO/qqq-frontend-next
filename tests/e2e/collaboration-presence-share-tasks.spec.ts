@@ -37,7 +37,7 @@ async function openRecord(page: Page) {
   })
   await expect(page.locator('[data-qqq-id="record-view-title-person"]')).toHaveText('Alice Johnson')
   await expect(page.locator('[data-qqq-id="presence-sam"]')).toBeVisible()
-  await expect(page.getByText('Presence temporarily unavailable', { exact: true })).toHaveCount(0)
+  await expect(page.locator('[data-qqq-id="presence-reconnecting"]')).toHaveCount(0)
 }
 async function concurrentEdit(page: Page) {
   await page.evaluate(async () => {

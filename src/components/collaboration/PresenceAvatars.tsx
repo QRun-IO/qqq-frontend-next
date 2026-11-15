@@ -20,6 +20,22 @@ import { Pencil } from 'lucide-react'
 import * as Tooltip from '@radix-ui/react-tooltip'
 import type { PresenceViewer } from '@/types/collaboration'
 import { UserAvatar } from '@/components/ui/UserAvatar'
+/**
+ * The quiet state of a presence indicator while the server cannot answer: one muted line.
+ *
+ * Accessibility: `role="status"` is a polite live region, so a screen reader says it once when it
+ * appears and never interrupts; it is plain muted text, not an alert, and takes no focus.
+ *
+ * @returns The line.
+ */
+export function PresenceReconnecting() {
+  return (
+    <span role="status" className="text-xs text-muted-foreground" data-qqq-id="presence-reconnecting">
+      Presence is reconnecting…
+    </span>
+  )
+}
+
 /** Other viewers' avatars (photo or initials), wrapping at narrow widths.
  * @param props - Merged people.
  * @returns Avatars.

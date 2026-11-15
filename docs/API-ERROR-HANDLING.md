@@ -101,6 +101,28 @@ status, code, name, request, area })`: the HTTP status, the axios error code (`E
 `ECONNABORTED`, `ERR_BAD_REQUEST`), the error's name, the request as above and the query namespace.
 It never logs a message, body, header or query string, because those can carry record data.
 
+**Background requests show no banner.** A request the page makes on its own, for something the page
+works without, sets `meta: BACKGROUND_REQUEST`: a poll that keeps an indicator fresh, or a write nobody
+asked for. Its failure is logged to the console as above (with `background: true`) and never raises the
+banner: the person did nothing that failed and can do nothing about it, and a poll would raise the banner
+again on every attempt. The indicator shows its own quiet state, or nothing, until a later attempt
+succeeds. A request the person started (opening a page, saving, running something) is never a background
+request. Today's background requests:
+
+| Request | Where | While it fails |
+|---|---|---|
+| Presence poll (`GET …/collaboration/presence`) | `use-collaboration-presence.ts` | `Presence is reconnecting…` in place of the viewer count on a table; on a record, the same line only if other people were shown when the connection was lost, otherwise nothing. Presence leases are renewed outside TanStack Query and never raised a banner. |
+| Notification bell summary | `AlertsBell.tsx` (`useAlertsInbox`) | the bell keeps its last count, or stays hidden |
+| Jobs count in the header | `use-my-jobs.ts` (`background` argument, set by `JobsHeaderButton`) | the button keeps its last count; the Jobs page itself still reports its failures |
+| Break-glass session status | `BreakGlassBanner.tsx` | no banner |
+| Recently viewed (`POST …/collaboration/recents`) | `use-collaboration-core.ts` (`useRecordRecentView`) | the visit is not added to recents |
+
+A background poll should also back off while it fails. `backoffDelay` in `src/lib/utils/backoff.ts`
+gives the wait: a ceiling that doubles per consecutive failure, half of it random, so clients that failed
+together (a server restart) do not all return together. Presence waits 2.5 to 5 s after the first failure
+and up to a minute after many, instead of its healthy 20 s interval, and does not use the automatic
+retries described below.
+
 **Implication for components:** For most queries and mutations, you do not need `onError` at all. The global handler covers toasting. Add per-query handling only when you need to do something the global handler cannot — such as mapping a 400 error's field messages back to form fields.
 
 ---
@@ -294,5 +316,6 @@ export function EditOrderForm({ orderId, schema, defaultValues }: Props) {
 |---|---|---|
 | Axios interceptor | `src/lib/api/client.ts` | 401 → redirect to login |
 | Global query handler | `src/lib/query-client.ts` | Every status but 401, no response, page errors → one toast per failure, naming the request |
+| `meta: BACKGROUND_REQUEST` | `src/lib/query-client.ts` | A poll or write the page makes on its own → logged, no toast |
 | Per-component `onError` | Your component | 400 field errors, custom empty states, navigation |
 | `getErrorStatusCode` | `src/lib/utils/error-utils.ts` | Normalize `AxiosError` and plain-object errors to HTTP status code |

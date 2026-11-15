@@ -28,7 +28,7 @@ import { useCollaborationPresence } from '@/lib/hooks/use-collaboration-presence
 import { getErrorStatusCode } from '@/lib/utils/error-utils'
 import { recordVersion } from '@/lib/utils/record-version'
 import { CollaborationDialog, collaborationButton } from './CollaborationDialog'
-import { PresenceAvatars } from './PresenceAvatars'
+import { PresenceAvatars, PresenceReconnecting } from './PresenceAvatars'
 
 export interface CollaborationEditProps {
   table: QTableMetaData
@@ -167,7 +167,7 @@ export function CollaborationEdit({
   return (
     <div className="space-y-3">
       <PresenceAvatars viewers={presence.viewers} />
-      {presence.unavailable && <span role="status">Presence temporarily unavailable</span>}
+      {presence.hadViewers && <PresenceReconnecting />}
       {conflict && (
         <div
           role="alert"

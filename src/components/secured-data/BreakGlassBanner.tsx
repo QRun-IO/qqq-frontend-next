@@ -21,7 +21,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
 import { getSecuredDataStatus, type BreakGlassSession } from '@/lib/api/secured-data'
-import { queryKeys } from '@/lib/query-client'
+import { BACKGROUND_REQUEST, queryKeys } from '@/lib/query-client'
 import { countdownText, remainingSeconds } from '@/lib/utils/secured-data'
 
 /**
@@ -36,6 +36,8 @@ export default function BreakGlassBanner() {
     staleTime: 0,
     gcTime: 0,
     refetchOnWindowFocus: false,
+    // Asked on every navigation and then on a timer, for a banner: a failure raises no error banner.
+    meta: BACKGROUND_REQUEST,
     refetchInterval: (query) =>
       query.state.data?.breakGlass && remainingSeconds(query.state.data.breakGlass.expiresAt) > 0
         ? 60_000
