@@ -262,3 +262,67 @@ test('Explore is absent without the capability', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Toggle advanced filter panel' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Explore', exact: true })).toHaveCount(0)
 })
+
+// Every relationship view leaves three ways back to the list it was opened from: the browser's
+// Back button, its own "Back to records" button and the table's breadcrumb. Each returns the list
+// with its filter and page as they were.
+const VIEW_LABELS = {
+  compare: 'Compare',
+  correlation: 'Correlation',
+  crosstab: 'Crosstab',
+  shift: 'Shift over time',
+} as const
+for (const view of ['compare', 'correlation', 'crosstab', 'shift'] as const)
+  test(`${view} leaves a way back: browser Back, Back to records and the breadcrumb`, async ({
+    page,
+  }) => {
+    await mockRelationships(page)
+    const filter = Buffer.from(JSON.stringify(baseFilter)).toString('base64')
+    await page.goto(`/app/person?${new URLSearchParams({ filter, page: '2' })}`)
+    const crumbs = page.getByRole('navigation', { name: 'Breadcrumb', exact: true })
+    const current = crumbs.locator('[aria-current="page"]')
+    const list = page.locator('[data-qqq-id="record-query-person"]')
+    const explorer = page.locator(`[data-qqq-id="${view}-explorer"]`)
+    const address = () => {
+      const params = new URL(page.url()).searchParams
+      const encoded = params.get('filter')
+      return {
+        view: params.get('view'),
+        layout: params.has(view),
+        page: params.get('page'),
+        criteria: encoded ? JSON.parse(Buffer.from(encoded, 'base64').toString()).criteria : null,
+      }
+    }
+    const asLeft = { view: null, layout: false, page: '2', criteria: baseFilter.criteria }
+    const backAtList = async () => {
+      await expect(explorer).toHaveCount(0)
+      await expect(list).toBeVisible()
+      await expect(current).toHaveText('People')
+      await expect.poll(address).toEqual(asLeft)
+    }
+    await expect(list).toBeVisible()
+    await backAtList()
+
+    // The breadcrumb follows the view; the table becomes a link
+    await build(page, view)
+    await expect(current).toHaveText(VIEW_LABELS[view])
+    await expect(crumbs.getByRole('link', { name: 'People', exact: true })).toBeVisible()
+    expect(address()).toMatchObject({ view, layout: true, page: '2' })
+
+    // Browser Back, after the view ran
+    await page.goBack()
+    await backAtList()
+
+    // The view's own button is one step back too, so the view stays one Forward away
+    await page.goForward()
+    await expect(explorer).toBeVisible()
+    await explorer.getByRole('button', { name: 'Back to records' }).click()
+    await backAtList()
+    await page.goForward()
+    await expect(explorer).toBeVisible()
+    await expect(current).toHaveText(VIEW_LABELS[view])
+
+    // The table's breadcrumb
+    await crumbs.getByRole('link', { name: 'People', exact: true }).click()
+    await backAtList()
+  })

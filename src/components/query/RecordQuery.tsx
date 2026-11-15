@@ -26,7 +26,7 @@ import { canSortField } from '@/lib/utils/secured-data'
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 
 import { X, ArrowLeft, Loader2 } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -39,9 +39,9 @@ import { getCapabilities } from '@/lib/api/data-analysis'
 import type { PageSize } from '@/lib/hooks/use-record-query'
 
 import { QUERY_SCREEN_HELP_ROLES } from '@/lib/utils/help-utils'
-import { encodeExplore, EXPLORE_VIEWS, type RelationshipView, type ExploreLayout } from '@/lib/utils/data-analysis-explore'
+import { encodeExplore, type RelationshipView, type ExploreLayout } from '@/lib/utils/data-analysis-explore'
+import { listSearch, tableSubView, TABLE_SUB_VIEW_PARAM, type TableSubViewName } from '@/lib/utils/table-sub-views'
 import { encodePivot, type PivotLayout } from '@/lib/utils/data-analysis-pivot'
-import { deserializeFilter } from '@/lib/utils/filter-utils'
 import { queryRecords, type TableVariant } from '@/lib/api/tables'
 import { useRecordQuery, hasCapability } from '@/lib/hooks/use-record-query'
 import { useSavedViews, useSavedView } from '@/lib/hooks/use-saved-views'
@@ -122,6 +122,7 @@ interface RecordQueryProps {
 export function RecordQuery({ tableName, tableMetaData: sourceTableMetaData, allTables, processes, metaData, savedViewId }: RecordQueryProps) {
   const tableMetaData = useMemo(() => withReadableExposedJoins(sourceTableMetaData, allTables), [sourceTableMetaData, allTables])
   const router = useRouter()
+  const pathname = usePathname()
   const searchParams = useSearchParams()
   const fromPath = searchParams.get('from')
   const fromLabel = searchParams.get('fromLabel')
@@ -324,36 +325,59 @@ export function RecordQuery({ tableName, tableMetaData: sourceTableMetaData, all
   const openAnalysis = (field?: { name: string; label: string }) => setAnalysis({ field, filter: rq.filter.baseFilter, returnFocus: field ? document.querySelector<HTMLElement>(`[data-qqq-id="grid-column-menu-${CSS.escape(field.name)}"]`) : document.activeElement instanceof HTMLElement ? document.activeElement : null })
   const closeAnalysis = () => { const target = analysis?.returnFocus; setAnalysis(null); requestAnimationFrame(() => target?.focus()) }
   const canAnalyze = capabilities.data?.canAnalyze === true
-  const pivotOpen = searchParams.get('view') === 'pivot'
-  const relationshipView = EXPLORE_VIEWS.find(v => v !== 'pivot' && v === searchParams.get('view')) as RelationshipView | undefined
-  const explorerOpen = pivotOpen || Boolean(relationshipView)
-  const { setUserFilter: restorePivotFilter, setQuickSearch: restorePivotSearch } = rq.filter
+  // Sub-views (the explore views and the saved analysis viewer) are states of this route, named by
+  // the query string. `table-sub-views` is their registry: a view opens only through it, so the
+  // breadcrumb knows every one of them.
+  const subView = tableSubView(searchParams)
+  const pivotOpen = subView?.name === 'pivot'
+  const relationshipView = subView && subView.name !== 'pivot' && subView.name !== 'saved' ? subView.name as RelationshipView : undefined
+  const { restoreFromUrl } = rq
+  // Browser Back and Forward between the list and a sub-view (or two states of the list) change the
+  // address without remounting this page: take the filter, sort, quick search and page from it, so
+  // the list is the one that address names. A step to another page is not this page's to follow.
   useEffect(() => {
+    const samePath = (a: string, b: string) => a.replace(/\/+$/, '') === b.replace(/\/+$/, '')
     const restore = () => {
+      if (!samePath(window.location.pathname, pathname)) return
       const params = new URLSearchParams(window.location.search)
-      if (!explorerOpen && !EXPLORE_VIEWS.some(v => v === params.get('view'))) return
-      restorePivotFilter(deserializeFilter(params.get('filter') ?? '', rq.viewState.pageSize))
-      restorePivotSearch(params.get('q') ?? '')
+      restoreFromUrl(window.location.search)
       setLocalSearchTerm(params.get('q') ?? '')
     }
     window.addEventListener('popstate', restore)
     return () => window.removeEventListener('popstate', restore)
-  }, [explorerOpen, restorePivotFilter, restorePivotSearch, rq.viewState.pageSize])
-  const updatePivotUrl = (open: boolean, request?: PivotLayout) => {
+  }, [pathname, restoreFromUrl])
+  // The list address a sub-view was opened from, while that list is the previous history entry.
+  const openedFromRef = useRef<string | null>(null)
+  // Opens a sub-view, or updates the open one's layout, in the address (a new history entry only
+  // when a view opens, so Back returns to the list and a re-run does not pile up entries).
+  const openSubView = (view: TableSubViewName, layout?: string) => {
     const url = new URL(window.location.href)
-    if (open) url.searchParams.set('view', 'pivot')
-    else { url.searchParams.delete('view'); url.searchParams.delete('pivot') }
-    if (request) url.searchParams.set('pivot', encodePivot(request))
-    if (open && !pivotOpen) window.history.pushState(null, '', url)
-    else window.history.replaceState(null, '', url)
+    url.searchParams.set(TABLE_SUB_VIEW_PARAM, view)
+    if (layout !== undefined) url.searchParams.set(view, layout)
+    if (subView) window.history.replaceState(null, '', url)
+    else {
+      openedFromRef.current = `${window.location.pathname}${window.location.search}`
+      window.history.pushState(null, '', url)
+    }
+  }
+  // Returns to the list, with whatever filter, sort and page the address now carries. When that is
+  // still the list this view was opened from, it is one step back in history, so the view stays
+  // one Forward away and Back does not meet the same list twice; otherwise (a deep link, or a
+  // drill changed the filter) the list replaces the view in place.
+  const closeSubView = () => {
+    const list = `${window.location.pathname}${listSearch(window.location.search)}`
+    const openedFrom = openedFromRef.current
+    openedFromRef.current = null
+    if (openedFrom === list) window.history.back()
+    else window.history.replaceState(null, '', `${list}${window.location.hash}`)
+  }
+  const updatePivotUrl = (open: boolean, request?: PivotLayout) => {
+    if (open) openSubView('pivot', request ? encodePivot(request) : undefined)
+    else closeSubView()
   }
   const updateExploreUrl = (view?: RelationshipView, layout?: ExploreLayout) => {
-    const url = new URL(window.location.href)
-    if (view) url.searchParams.set('view', view)
-    else { url.searchParams.delete('view'); EXPLORE_VIEWS.forEach(v => url.searchParams.delete(v)) }
-    if (view && layout) url.searchParams.set(view, encodeExplore(view, layout))
-    if (view && !explorerOpen) window.history.pushState(null, '', url)
-    else window.history.replaceState(null, '', url)
+    if (view) openSubView(view, layout ? encodeExplore(view, layout) : undefined)
+    else closeSubView()
   }
   // A drill on this table applies its filter here: this page reads the URL only on mount.
   const applyAnalysisDrill = (drill: DataAnalysisDrillV1) => {
@@ -608,13 +632,8 @@ export function RecordQuery({ tableName, tableMetaData: sourceTableMetaData, all
     </>
   )
 
-  if (searchParams.get('view') === 'saved') {
-    const closeSaved = () => {
-      const url = new URL(window.location.href)
-      url.searchParams.delete('view')
-      url.searchParams.delete('saved')
-      window.history.replaceState(null, '', url)
-    }
+  if (subView?.name === 'saved') {
+    const closeSaved = closeSubView
     return <AnalysisDrillContext.Provider value={drill => {
       if (!applyAnalysisDrill(drill)) return false
       closeSaved()
