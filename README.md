@@ -78,6 +78,60 @@ Set `supplementalAppMetaData.nextUi.showChildGrid` on the app to override this d
 widgets already cover its sections and child apps.
 Only boolean values override the default. Existing visibility and permission rules still apply.
 
+### Account menu links
+
+An application can add a small, labelled group of links to the account menu (the avatar at the
+right of the header), for the tools that go with one environment: on a local development stack,
+the mail capture inbox, the identity provider's admin page, the message broker's console. The
+group is shown only when the application declares it, under Preferences and above Sign out.
+
+Declare a widget of type `ACCOUNT_MENU_LINKS` in the instance. Nothing in QQQ itself changes: the
+metadata response already publishes every widget's `type`, `label`, `hasPermission` and
+`defaultValues`, and the Tools shortcut in the same menu is found the same way. The frontend reads
+this from `GET /qqq/v1/metaData`:
+
+```json
+{
+  "widgets": {
+    "localTools": {
+      "name": "localTools",
+      "label": "Local tools",
+      "type": "ACCOUNT_MENU_LINKS",
+      "hasPermission": true,
+      "defaultValues": {
+        "links": [
+          { "label": "Mail inbox", "url": "http://localhost:8025/", "icon": "mail" },
+          { "label": "Identity provider", "url": "https://id.example.com/admin/", "icon": "admin_panel_settings" },
+          { "label": "Message broker", "url": "http://127.0.0.1:15672/" }
+        ]
+      }
+    }
+  }
+}
+```
+
+| Part | Meaning |
+|---|---|
+| widget `type` | `ACCOUNT_MENU_LINKS`. Each such widget is one group; groups appear in metadata order. |
+| widget `label` | The group's heading (`Links` when blank). |
+| widget `hasPermission` | `false` hides the group, so a group can be limited with the widget's permission rules. |
+| `defaultValues.links` | An array of links, shown in order; at most 12 are shown. |
+| link `label` | Required text of the menu item. |
+| link `url` | Required. An absolute `https:` URL, or `http:` to `localhost`, `127.0.0.1` or `[::1]`. No user name or password. |
+| link `icon` | Optional Material icon name (`mail`, `key`, `dns`, ...), as for other metadata icons. Without one the item shows an external-link icon. |
+
+A link with any other URL (plain `http:` to another host, `javascript:`, `data:`, a relative path,
+credentials in the URL), or without a label, is dropped and never rendered; the rest of the group
+still shows, and a group left without links does not show. Each link opens in a new tab with
+`rel="noopener noreferrer"` and is a keyboard-reachable menu item. Do not put a secret in a URL:
+the metadata response reaches every signed-in user who may see the widget.
+
+On the backend the widget needs a name, the type, a label and a code reference like any other
+widget (a renderer that returns no data is enough: the menu never asks for the widget's data), and
+`defaultValues.links` as a list of maps. Do not add the widget to an app: it is not a dashboard
+widget. Declare it only in the environments that have the tools, for example from an environment
+variable.
+
 ### Known limitations
 
 - Release candidates only; final 1.0 is held for application soak and owner approval ([#712](https://github.com/QRun-IO/qqq/issues/712), tracker [#713](https://github.com/QRun-IO/qqq/issues/713)).
