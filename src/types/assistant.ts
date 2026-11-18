@@ -170,17 +170,43 @@ export interface AssistantHistoryRender {
   entries: AssistantHistoryEntry[]
 }
 
+/** One record of the set a card acts on: its name and, when it has one, its link into the application. */
+export interface AssistantPendingActionRecord {
+  id: string | number
+  /** The record's name; its id when it has no other. */
+  label: string
+  /** An `/app` link to the record; absent when the card names no table. */
+  href?: string
+}
+
 /** A write the assistant proposed; nothing changes until the user confirms it. */
 export interface AssistantPendingActionRender {
   type: 'pending_action'
   actionId: number
   toolName: 'create_record' | 'update_record' | 'delete_record'
+  /**
+   * What is proposed: `record_create`, `record_update`, `record_delete`, `process_run`, or the
+   * proposing tool's name. A process run arrives with `toolName: 'update_record'` and its real
+   * kind here. Absent from an older server.
+   */
+  actionKind?: string
+  /** A process run: the process, and its label. */
+  processName?: string
+  processLabel?: string
   tableName: string
   tableLabel: string
   recordId?: string | null
   summary: string
   changes: Array<{ field: string; label: string; value: string | null }>
   href?: string
+  /** A run over a set of records: how many records it acts on. */
+  recordCount?: number
+  /**
+   * A run over a set of records: every record of the set (the server allows at most 500), in the
+   * order the card's own lines name the first few. Absent or empty for a change to one record and
+   * from an older server.
+   */
+  records?: AssistantPendingActionRecord[]
 }
 
 /** A pending action's state on the server. */
@@ -198,6 +224,18 @@ export interface AssistantPendingAction {
   outcome?: string
   message?: string
   href?: string
+  /** A run over a set of records: how many, and every record of the set (as on the render). */
+  recordCount?: number | null
+  records?: AssistantPendingActionRecord[] | null
+  /**
+   * A run over a set of records: what was kept of them as they were when the run was proposed
+   * (a capped sample of their values, as the user may see them).
+   */
+  recordsBefore?: {
+    count: number
+    sampleCap: number
+    sample: Array<{ id: string | number; label: string; values: Record<string, unknown> }>
+  } | null
 }
 
 /**
