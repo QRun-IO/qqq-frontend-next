@@ -57,6 +57,32 @@ describe('normalizeAssistantRender', () => {
     expect(normalizeAssistantRender('nonsense')).toMatchObject({ type: 'unknown', originalType: '' })
     expect(normalizeAssistantRender(null)).toBeUndefined()
   })
+
+  it('keeps the count and the records of a card for a set, dropping what is not a record', () => {
+    const render = normalizeAssistantRender({
+      type: 'pending_action', actionId: 7, toolName: 'update_record', actionKind: 'process_run', processName: 'printer.bulkDelete', processLabel: 'Printer Bulk Delete',
+      tableName: 'printer', tableLabel: 'Printer', summary: 'Run Printer Bulk Delete on 3 Printer records', changes: [],
+      recordCount: 3,
+      records: [{ id: '1', label: 'Dock 1', href: '/app/printer/1' }, { id: 2, label: 2 }, 'nonsense', null, { id: '3', label: 'Dock 3', href: 9 }],
+      recordsBefore: { count: 3, sampleCap: 20, sample: [] },
+    })
+    expect(render).toMatchObject({
+      type: 'pending_action', actionKind: 'process_run', processName: 'printer.bulkDelete', processLabel: 'Printer Bulk Delete', recordCount: 3,
+      records: [{ id: '1', label: 'Dock 1', href: '/app/printer/1' }, { id: 2, label: '2' }, { id: '3', label: 'Dock 3' }],
+    })
+    expect((render as { records: Array<{ href?: string }> }).records[2].href).toBeUndefined()
+  })
+
+  it('reads a card for one record, or from an older server, as having no set', () => {
+    const base = { type: 'pending_action', actionId: 7, toolName: 'update_record', tableName: 'printer', tableLabel: 'Printer', summary: 'Update Printer 4', changes: [] }
+    expect(normalizeAssistantRender(base)).toMatchObject({ type: 'pending_action', records: [] })
+    expect((normalizeAssistantRender(base) as { recordCount?: number }).recordCount).toBeUndefined()
+    // a count that is not a whole number of records is no count: the card then counts its list
+    for (const recordCount of [-1, 2.5, '27', null]) {
+      expect(normalizeAssistantRender({ ...base, recordCount, records: 'nonsense' })).toMatchObject({ type: 'pending_action', records: [] })
+      expect((normalizeAssistantRender({ ...base, recordCount }) as { recordCount?: number }).recordCount).toBeUndefined()
+    }
+  })
 })
 
 describe('parts and messages', () => {

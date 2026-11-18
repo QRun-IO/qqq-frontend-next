@@ -99,6 +99,10 @@ const RENDER_SCHEMAS = {
     type: z.literal('pending_action'), actionId: z.number().int(), toolName: z.enum(['create_record', 'update_record', 'delete_record']),
     tableName: text, tableLabel: text, recordId: nullableText.optional(), summary: text,
     changes: list(z.object({ field: text, label: text, value: nullableText })), href: optionalText,
+    actionKind: optionalText, processName: optionalText, processLabel: optionalText,
+    // a run over a set of records: the count the card states, and every record for the card to list
+    recordCount: z.number().int().nonnegative().optional().catch(undefined),
+    records: list(z.object({ id: idValue, label: text, href: optionalText })),
   }),
 } as const
 
