@@ -81,8 +81,9 @@ function RecordName({ record }: { record: AssistantPendingActionRecord }) {
   const name = record.label || String(record.id)
   const href = internalAppHref(record.href)
   if (!href) return <span className="break-words text-foreground" data-qqq-id="assistant-pending-action-record">{name}</span>
+  // not prefetched: scrolling a list of hundreds of names must not request hundreds of pages
   return (
-    <Link href={href} className="rounded break-words font-medium text-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ring" data-qqq-id="assistant-pending-action-record">
+    <Link href={href} prefetch={false} className="rounded break-words font-medium text-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ring" data-qqq-id="assistant-pending-action-record">
       {name}
     </Link>
   )
