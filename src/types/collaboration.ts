@@ -623,6 +623,15 @@ export interface RecordFeatureSummary {
   owner?: string | null
   assignee?: string | null
   counts?: Record<string, number>
+  /**
+   * Provider-specific values, keyed by provider. The vendored UI API document describes this only
+   * as a free-form map (`RecordFeatureSummaryV1.extensions`), and the vendored collaboration
+   * document does not describe the summary at all, so the one entry this UI reads is typed here:
+   * the collaboration extension (since its 1.2.0-RC.5) answers `presence.status = "unavailable"`,
+   * with the rest of the summary intact, while its presence service recovers. The presence
+   * endpoints themselves keep answering 503 for that time.
+   */
+  extensions?: Record<string, Record<string, unknown> | undefined> & { presence?: { status?: string } }
 }
 
 /** Collaboration wire contract. */
