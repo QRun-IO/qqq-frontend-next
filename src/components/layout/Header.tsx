@@ -85,6 +85,12 @@ function useIsApplePlatform(): boolean {
  * - from 1440 px Ask shows its text label and search its ⌘K hint; the field is at most 560 px.
  * Every control is 40 px square, 44 px for coarse pointers, with 4 px gaps.
  *
+ * From 768 px the breadcrumb and the controls share the row equally, and each side keeps to its own
+ * box: the search field takes the room the buttons beside it leave, down to its icon, and the
+ * controls' side is never narrower than its controls. The breadcrumb gets the rest, however long
+ * its labels are and however narrow the header is (a docked panel and a resized sidebar make it
+ * much narrower than the window), so neither side is ever drawn over the other.
+ *
  * @param props - Component properties.
  * @returns The `<header>` element.
  */
@@ -119,8 +125,9 @@ export default function Header({ onMenuOpen, menuOpen = false, menuButtonRef, on
         <Breadcrumbs pathToLabelMap={pathToLabelMap} ancestorAppMap={ancestorAppMap} homePath={homePath} />
       </div>
 
-      {/* Right: find, ask, monitor, help, me */}
-      <div className="flex flex-shrink-0 items-center gap-1 md:min-w-0 md:flex-1 md:justify-end">
+      {/* Right: find, ask, monitor, help, me. No `min-w-0` here: with it this side was sized to half the row whatever
+          it held, and its controls, right-aligned, spilled out of its left edge over the breadcrumb. */}
+      <div className="flex flex-shrink-0 items-center gap-1 md:flex-1 md:justify-end" data-qqq-id="header-controls">
         <button
           type="button"
           onClick={(event) => {
@@ -133,12 +140,14 @@ export default function Header({ onMenuOpen, menuOpen = false, menuButtonRef, on
           aria-keyshortcuts={apple ? 'Meta+K' : 'Control+K'}
           className={cn(
             HEADER_BUTTON_CLASS,
-            'md:w-full md:max-w-[560px] md:justify-start md:gap-2 md:border md:border-border md:bg-background md:px-3 md:text-sm md:text-muted-foreground'
+            // the one control of the row that gives way (`md:shrink`): the others keep their size
+            'md:w-full md:max-w-[560px] md:shrink md:justify-start md:gap-2 md:border md:border-border md:bg-background md:px-3 md:text-sm md:text-muted-foreground'
           )}
           data-qqq-id="button-search"
         >
           <Search className="h-5 w-5 shrink-0 md:h-4 md:w-4" aria-hidden="true" />
-          <span className="hidden flex-1 truncate text-left md:inline">Search or jump to…</span>
+          {/* `w-0`: the placeholder fills the field but asks for no room of its own, so a narrow field cuts it short */}
+          <span className="hidden w-0 flex-1 truncate text-left md:inline">Search or jump to…</span>
           <kbd className="hidden shrink-0 rounded border border-border px-1.5 font-mono text-xs min-[1440px]:inline" aria-hidden="true">{shortcut}</kbd>
         </button>
 

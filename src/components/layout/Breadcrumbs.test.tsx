@@ -190,6 +190,46 @@ describe('Breadcrumbs', () => {
     expect(screen.queryByRole('button', { name: /hidden breadcrumbs/i })).not.toBeInTheDocument()
   })
 
+  // The layout itself (nothing overlaps the search box at any width) is measured in a browser:
+  // tests/e2e/breadcrumb-long-segment.spec.ts. These pin what that layout is built from.
+  const LONG_ID = 'a3f9c2e17b5d4086a3f9c2e17b5d4086a3f9c2e17b5d4086a3f9c2e17b5d4086'
+
+  it('cuts a long unbroken current page with an ellipsis, and keeps its whole text and a tooltip', () => {
+    currentPathname = `/app/person/${LONG_ID}`
+    render(<Breadcrumbs pathToLabelMap={pathToLabelMap} ancestorAppMap={ancestorAppMap} />)
+    const current = screen.getByText(LONG_ID)
+    expect(current).toHaveAttribute('aria-current', 'page')
+    // the ellipsis is drawn by CSS: the text a screen reader gets is whole, and so is the tooltip
+    expect(current).toHaveTextContent(LONG_ID)
+    expect(current).toHaveAttribute('title', LONG_ID)
+    // one line that shrinks below its text (`min-w-0`) and is never wider than it (`max-w-max`);
+    // it asks for 12rem of the line of the crumbs before it and takes what is left of that line
+    expect(current).toHaveClass('truncate', 'min-w-0', 'max-w-max', 'flex-[1_1_12rem]')
+    expect(current.className).not.toMatch(/break-|whitespace-normal|shrink-0/)
+    const nav = screen.getByRole('navigation', { name: /breadcrumb/i })
+    expect(nav).toHaveClass('min-w-0', 'flex-1', 'flex-wrap')
+    expect(nav.lastElementChild).toBe(current)
+  })
+
+  it('cuts a long segment before the current page at 10rem, with its text, tooltip and link', () => {
+    currentPathname = `/app/person/${LONG_ID}/edit`
+    render(<Breadcrumbs pathToLabelMap={pathToLabelMap} ancestorAppMap={ancestorAppMap} />)
+    const link = screen.getByRole('link', { name: LONG_ID })
+    expect(link).toHaveAttribute('href', `/app/person/${LONG_ID}`)
+    expect(link).toHaveAttribute('title', LONG_ID)
+    expect(link).toHaveClass('truncate', 'min-w-0', 'max-w-[10rem]')
+    // an earlier crumb never grows into the room of the current page
+    expect(link.className).not.toMatch(/grow|flex-\[|flex-1/)
+    expect(screen.getByText('Edit')).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('gives a short current page no more room than its text', () => {
+    currentPathname = '/app/person/7'
+    render(<Breadcrumbs pathToLabelMap={pathToLabelMap} ancestorAppMap={ancestorAppMap} />)
+    expect(screen.getByText('7')).toHaveClass('max-w-max')
+    expect(screen.getByText('7')).toHaveAttribute('title', '7')
+  })
+
   it('renders nothing on the dashboard root', () => {
     currentPathname = '/app'
     const { container } = render(<Breadcrumbs pathToLabelMap={pathToLabelMap} ancestorAppMap={ancestorAppMap} />)
