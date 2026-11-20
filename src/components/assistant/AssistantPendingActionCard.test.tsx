@@ -15,14 +15,14 @@
  */
 
 import React from 'react'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
 import { axe } from 'jest-axe'
 
-import type { AssistantPendingActionRender } from '@/types/assistant'
+import type { AssistantPendingAction, AssistantPendingActionRender } from '@/types/assistant'
 import { server } from '@/mocks/node'
 import AssistantPendingActionCard from './AssistantPendingActionCard'
 
@@ -71,7 +71,7 @@ describe('AssistantPendingActionCard', () => {
     expect(calls).not.toContain('confirm')
 
     await userEvent.click(screen.getByRole('button', { name: /create/i }))
-    await waitFor(() => expect(screen.getByText(/Done · Created Blog Post 9/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/Created · Created Blog Post 9/)).toBeInTheDocument())
     expect(calls.filter((c) => c === 'confirm')).toHaveLength(1)
     expect(screen.queryByRole('button', { name: /create/i })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: /open blog post/i })).toHaveAttribute('href', '/app/blog_post/9')
@@ -309,7 +309,7 @@ describe('AssistantPendingActionCard for a set of records', () => {
   it('keeps the count and the list readable after it is confirmed; only the buttons go', async () => {
     const { container, calls } = await draw(setRender(27))
     await userEvent.click(screen.getByRole('button', { name: 'Delete 27 Printer records' }))
-    await waitFor(() => expect(screen.getByText(/Done · Printer Bulk Delete ran to its end/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/Deleted · Printer Bulk Delete ran to its end/)).toBeInTheDocument())
     expect(calls.filter((call) => call === 'confirm')).toHaveLength(1)
     expect(container.querySelector('[data-qqq-id="assistant-pending-action-confirm"]')).toBeNull()
     expect(container.querySelector('[data-qqq-id="assistant-pending-action-cancel"]')).toBeNull()
@@ -403,5 +403,199 @@ describe('AssistantPendingActionCard without a set', () => {
         + '<dt class="truncate text-muted-foreground">Runs</dt><dd class="break-words text-foreground">When you confirm, to its end.</dd>'
     ))
     expect(container.querySelector('[data-qqq-id="assistant-pending-action-records"]')).toBeNull()
+  })
+})
+
+/**
+ * A card for a change to one record.
+ *
+ * @param toolName - The proposing tool.
+ * @param overrides - Fields to replace.
+ * @returns The render.
+ */
+function oneRecord(toolName: AssistantPendingActionRender['toolName'], overrides: Partial<AssistantPendingActionRender> = {}): AssistantPendingActionRender {
+  return {
+    type: 'pending_action', actionId: 7, toolName, tableName: 'printer', tableLabel: 'Printer', recordId: '4',
+    summary: 'Printer 4', changes: [{ field: 'location', label: 'Location', value: 'Dock 2' }], ...overrides,
+  }
+}
+
+/**
+ * Draws a card whose action loads with one status and is confirmed into another.
+ *
+ * @param card - The render to draw.
+ * @param states - The status the card loads with, what a confirm answers, and a result link.
+ * @returns The container.
+ */
+async function drawWith(card: AssistantPendingActionRender, states: { loaded?: AssistantPendingAction['status']; confirmed?: AssistantPendingAction['status']; href?: string } = {}) {
+  const action = { id: 7, toolName: card.toolName, tableName: card.tableName, summary: card.summary }
+  let loaded = false
+  server.use(
+    http.get('*/assistant/actions/7', () => {
+      loaded = true
+      return HttpResponse.json({ ...action, status: states.loaded ?? 'PENDING' })
+    }),
+    http.post('*/assistant/actions/7/confirm', () => HttpResponse.json({ ...action, status: states.confirmed ?? 'EXECUTED', ...(states.href ? { href: states.href } : {}) })),
+    http.post('*/assistant/actions/7/reject', () => HttpResponse.json({ ...action, status: 'REJECTED' }))
+  )
+  const { container } = render(<QueryClientProvider client={new QueryClient()}><AssistantPendingActionCard render={card} /></QueryClientProvider>)
+  await waitFor(() => expect(loaded).toBe(true))
+  return container
+}
+
+/** What the card says of its action. */
+function statusOf(container: HTMLElement): string {
+  return container.querySelector('[data-qqq-id="assistant-pending-action-status"]')?.textContent ?? ''
+}
+
+/** The card's confirm button. */
+function confirmButton(container: HTMLElement): HTMLElement {
+  return container.querySelector('[data-qqq-id="assistant-pending-action-confirm"]') as HTMLElement
+}
+
+describe('AssistantPendingActionCard status texts', () => {
+  // the card, its button, and what it says while it runs, once it is done and when it failed
+  const CARDS: Array<[string, AssistantPendingActionRender, string, string, string, string]> = [
+    ['a delete of one record', oneRecord('delete_record'), 'Delete', 'Deleting…', 'Deleted', 'Not deleted'],
+    ['a bulk delete', setRender(27), 'Delete 27', 'Deleting…', 'Deleted', 'Delete failed'],
+    ['a save of one record', oneRecord('update_record'), 'Save', 'Saving…', 'Saved', 'Not saved'],
+    ['a bulk edit', setRender(27, { processName: 'printer.bulkEdit' }), 'Save 27', 'Saving…', 'Saved', 'Save failed'],
+    ['a create', oneRecord('create_record', { recordId: null }), 'Create', 'Creating…', 'Created', 'Not created'],
+    ['a run of another process', setRender(27, { processName: 'reprintLabels' }), 'Run on 27', 'Running…', 'Run finished', 'Run failed'],
+    // an older server sends no set, so the button says Save, and the texts go with the button
+    ['a bulk delete from an older server', setRender(27, { recordCount: undefined, records: undefined }), 'Save', 'Saving…', 'Saved', 'Not saved'],
+  ]
+
+  it.each(CARDS)('%s says what its button says while it runs', async (_name, card, button, running) => {
+    const waiting = await drawWith(card)
+    expect(confirmButton(waiting)).toHaveTextContent(button)
+    expect(statusOf(waiting)).toBe('Waiting for your confirmation')
+    cleanup()
+
+    // a conversation reloaded while the write runs
+    const reloaded = await drawWith(card, { loaded: 'RUNNING' })
+    await waitFor(() => expect(statusOf(reloaded)).toBe(running))
+    expect(confirmButton(reloaded)).toBeNull()
+    expect(reloaded.querySelector('[data-qqq-id="assistant-pending-action-status"]')).toHaveClass('text-muted-foreground')
+  })
+
+  it.each(CARDS)('%s says what its button says once it is done', async (_name, card, _button, _running, done) => {
+    const container = await drawWith(card, { confirmed: 'EXECUTED' })
+    await userEvent.click(confirmButton(container))
+    await waitFor(() => expect(statusOf(container)).toBe(done))
+    expect(container.querySelector('[data-qqq-id="assistant-pending-action-status"]')).toHaveClass('text-emerald-700')
+  })
+
+  it.each(CARDS)('%s says what its button says when it failed', async (_name, card, _button, _running, _done, failed) => {
+    const container = await drawWith(card, { confirmed: 'FAILED' })
+    await userEvent.click(confirmButton(container))
+    await waitFor(() => expect(statusOf(container)).toBe(failed))
+    expect(container.querySelector('[data-qqq-id="assistant-pending-action-status"]')).toHaveClass('text-destructive')
+  })
+
+  it.each([
+    ['one record', oneRecord('delete_record')],
+    ['a set', setRender(27)],
+  ])('a delete of %s never reads as a save, in any state', async (_name, card) => {
+    for (const loaded of ['PENDING', 'RUNNING', 'EXECUTED', 'FAILED', 'REJECTED', 'EXPIRED'] as const) {
+      const container = await drawWith(card, { loaded })
+      if (loaded !== 'PENDING') await waitFor(() => expect(statusOf(container)).not.toBe('Waiting for your confirmation'))
+      expect(statusOf(container)).not.toMatch(/sav/i)
+      cleanup()
+    }
+  })
+
+  it('follows the status with what the server says of the result', async () => {
+    const { container } = await draw(setRender(27))
+    await userEvent.click(confirmButton(container))
+    await waitFor(() => expect(statusOf(container)).toBe('Deleted · Printer Bulk Delete ran to its end'))
+  })
+
+  it('keeps the words of a card that was cancelled or has expired', async () => {
+    const cancelled = await drawWith(oneRecord('delete_record'), { loaded: 'REJECTED' })
+    await waitFor(() => expect(statusOf(cancelled)).toBe('Cancelled, nothing changed'))
+    cleanup()
+    const expired = await drawWith(setRender(27), { loaded: 'EXPIRED' })
+    await waitFor(() => expect(statusOf(expired)).toBe('Expired, nothing changed'))
+  })
+})
+
+describe('AssistantPendingActionCard footer', () => {
+  /** The card. */
+  const cardOf = (container: HTMLElement) => container.querySelector('[data-qqq-id="assistant-pending-action"]') as HTMLElement
+  /** The strip under the card's lines: the buttons while it waits, the result link after. */
+  const footerOf = (container: HTMLElement) => container.querySelector('[data-qqq-id="assistant-pending-action"] > div.flex.border-t') as HTMLElement | null
+  /** Blocks of the card that draw a rule or padding around nothing. */
+  const emptyBlocks = (container: HTMLElement) => Array.from(cardOf(container).children).filter((block) => block.childElementCount === 0 && !block.textContent)
+
+  it('holds the buttons while the card waits for a decision', async () => {
+    const container = await drawWith(oneRecord('update_record'))
+    const footer = footerOf(container) as HTMLElement
+    expect(within(footer).getByRole('button', { name: 'Save' })).toBeInTheDocument()
+    expect(within(footer).getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
+    expect(cardOf(container).lastElementChild).toBe(footer)
+  })
+
+  it.each([
+    ['confirmed', { confirmed: 'EXECUTED' as const }, 'Saved', true],
+    ['failed', { confirmed: 'FAILED' as const }, 'Not saved', true],
+    ['rejected', {}, 'Cancelled, nothing changed', false],
+  ])('is gone once the card is %s and there is no result link', async (_name, states, text, confirm) => {
+    const container = await drawWith(oneRecord('update_record'), states)
+    await userEvent.click(confirm ? confirmButton(container) : screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(statusOf(container)).toBe(text))
+    expect(footerOf(container)).toBeNull()
+    expect(emptyBlocks(container)).toEqual([])
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    // the card ends with its lines, which are still there
+    expect(cardOf(container).lastElementChild?.tagName).toBe('DL')
+    expect(screen.getByText('Dock 2')).toBeInTheDocument()
+    expect(await axe(container)).toHaveNoViolations()
+  })
+
+  it.each(['EXPIRED', 'REJECTED', 'RUNNING'] as const)('is gone on a card for a set that loads %s with no result link', async (loaded) => {
+    const container = await drawWith(setRender(27), { loaded })
+    await waitFor(() => expect(statusOf(container)).not.toBe('Waiting for your confirmation'))
+    expect(footerOf(container)).toBeNull()
+    expect(emptyBlocks(container)).toEqual([])
+    // the card ends with its set, which keeps its count and its list
+    expect(cardOf(container).lastElementChild).toHaveAttribute('data-qqq-id', 'assistant-pending-action-records')
+    expect(countText(container)).toBe('27 Printer records · showing 5')
+  })
+
+  it('stays, with the result link alone, once the card is confirmed and has one', async () => {
+    const container = await drawWith(oneRecord('update_record'), { confirmed: 'EXECUTED', href: '/app/printer/4' })
+    await userEvent.click(confirmButton(container))
+    await waitFor(() => expect(statusOf(container)).toBe('Saved'))
+    const footer = footerOf(container) as HTMLElement
+    expect(footer).toHaveClass('border-t', 'px-3', 'py-2')
+    expect(footer.children).toHaveLength(1)
+    expect(within(footer).getByRole('link', { name: 'Open Printer' })).toHaveAttribute('href', '/app/printer/4')
+    expect(cardOf(container).lastElementChild).toBe(footer)
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('never offers the result link of a card that was cancelled or has expired, and leaves no strip for it', async () => {
+    for (const loaded of ['REJECTED', 'EXPIRED'] as const) {
+      const container = await drawWith(oneRecord('update_record', { href: '/app/printer/4' }), { loaded })
+      await waitFor(() => expect(statusOf(container)).not.toBe('Waiting for your confirmation'))
+      expect(screen.queryByRole('link')).not.toBeInTheDocument()
+      expect(footerOf(container)).toBeNull()
+      expect(emptyBlocks(container)).toEqual([])
+      cleanup()
+    }
+  })
+
+  it('a decided card with no lines, no set and no link is its heading alone, with no rule under it', async () => {
+    const decided = await drawWith(oneRecord('delete_record', { changes: [] }), { loaded: 'EXPIRED' })
+    await waitFor(() => expect(statusOf(decided)).toBe('Expired, nothing changed'))
+    expect(cardOf(decided).children).toHaveLength(1)
+    expect(cardOf(decided).firstElementChild?.className).not.toMatch(/border/)
+    cleanup()
+
+    // while it waits, the heading keeps its rule above the buttons
+    const waiting = await drawWith(oneRecord('delete_record', { changes: [] }))
+    expect(cardOf(waiting).firstElementChild).toHaveClass('border-b')
+    expect(footerOf(waiting)).not.toBeNull()
   })
 })
