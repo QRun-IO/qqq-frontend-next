@@ -232,14 +232,19 @@ function BreadcrumbTrail({ pathToLabelMap, ancestorAppMap = {}, homePath = '/app
         <Home className="h-4 w-4" aria-hidden="true" />
       </Link>
       {/* Every crumb stays a link, in order. A long label truncates with an ellipsis (full text in the title) and the
-          trail wraps onto another line instead of scrolling or hiding crumbs. Accessibility: the last crumb is text
-          with aria-current="page"; every crumb before it, including the list behind an open sub-view, is a link. */}
+          trail wraps onto another line instead of scrolling or hiding crumbs. Earlier crumbs give way first: each
+          is cut at 10rem, while the current page takes the rest of its line. It stays on the line of the crumbs
+          before it while 12rem of it fit there, and otherwise has a line to itself, so a long unbroken label (a
+          64 character identifier) is cut where the trail's own box ends and never reaches the controls beside it.
+          Accessibility: the last crumb is text with aria-current="page"; every crumb before it, including the list
+          behind an open sub-view, is a link. A cut label keeps its whole text for assistive technology (the
+          ellipsis is drawn by CSS) and shows it in its title. */}
       {breadcrumbs.map((crumb, index) => (
         <React.Fragment key={crumb.path + index}>
           <span className="shrink-0 text-muted-foreground/60" aria-hidden="true">/</span>
           {index === breadcrumbs.length - 1 ? (
             <span
-              className="min-w-0 max-w-full truncate font-semibold text-foreground"
+              className="min-w-0 max-w-max flex-[1_1_12rem] truncate font-semibold text-foreground"
               title={crumb.label}
               aria-current="page"
               data-qqq-id={`breadcrumb-current-${index}`}

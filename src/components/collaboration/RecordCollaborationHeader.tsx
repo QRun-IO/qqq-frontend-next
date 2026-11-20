@@ -101,6 +101,11 @@ export function RecordCollaborationHeader({
     ? (record.displayValues?.[assigneeField] ?? record.values[assigneeField])
     : summary.data?.assignee
   const capabilities = summary.data?.capabilities ?? features?.capabilities
+  // The summary answers while presence cannot, and then says so itself. That is the server's word
+  // that the room could not be read, which an empty room never carries. It only lifts the silence
+  // below: the presence hook still decides when presence is back, on its own backoff, so the line
+  // goes away with the first presence answer and the summary is not asked again.
+  const presenceUnavailable = summary.data?.extensions?.presence?.status === 'unavailable'
   return (
     <div
       className="flex basis-full flex-wrap items-center gap-x-4 gap-y-2 text-sm"
@@ -108,8 +113,9 @@ export function RecordCollaborationHeader({
     >
       {presence.viewers.length > 0 && <PresenceAvatars viewers={presence.viewers} />}
       {/* Nobody else here looks like nothing, so a lost connection does too; it is only said when
-          the people who were shown had to be taken away. */}
-      {presence.hadViewers && <PresenceReconnecting />}
+          the people who were shown had to be taken away, or when the server itself says that
+          presence is unavailable. The line stands where the avatars would be. */}
+      {(presence.hadViewers || (presence.reconnecting && presenceUnavailable)) && <PresenceReconnecting />}
       {(owner != null || assignee != null) && (
         <dl className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {owner != null && (

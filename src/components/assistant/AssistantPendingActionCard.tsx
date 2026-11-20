@@ -37,14 +37,47 @@ import { confirmAssistantAction, getAssistantAction, rejectAssistantAction } fro
 import { internalAppHref } from '@/lib/utils/assistant-links'
 import { getErrorMessage } from '@/lib/utils/error-utils'
 
-/** What a finished action says, by status. */
-const STATUS_TEXT: Record<AssistantPendingAction['status'], string> = {
-  PENDING: 'Waiting for your confirmation',
-  RUNNING: 'Saving…',
-  EXECUTED: 'Done',
-  FAILED: 'Not saved',
-  REJECTED: 'Cancelled, nothing changed',
-  EXPIRED: 'Expired, nothing changed',
+/** What a card's write is, by the verb its confirm button shows. */
+type ActionVerb = 'create' | 'save' | 'delete' | 'run'
+
+/**
+ * What a card says with each verb: on its confirm button, while the write runs, once it is done
+ * and when it failed.
+ *
+ * A failed write to one record changed nothing, and says so (`notDone`). A failed run over a set
+ * may have changed part of the set, so its text (`failed`) says only that it failed.
+ */
+const VERB_TEXT: Record<ActionVerb, { label: string; running: string; done: string; notDone: string; failed: string }> = {
+  create: { label: 'Create', running: 'Creating…', done: 'Created', notDone: 'Not created', failed: 'Create failed' },
+  save: { label: 'Save', running: 'Saving…', done: 'Saved', notDone: 'Not saved', failed: 'Save failed' },
+  delete: { label: 'Delete', running: 'Deleting…', done: 'Deleted', notDone: 'Not deleted', failed: 'Delete failed' },
+  run: { label: 'Run', running: 'Running…', done: 'Run finished', notDone: 'Not run', failed: 'Run failed' },
+}
+
+/**
+ * What the card says of its action, in the words of the verb on its confirm button.
+ *
+ * @param status - The action's state on the server.
+ * @param verb - The verb the confirm button shows.
+ * @param isSet - Whether the card acts on a set of records.
+ * @returns The status text.
+ */
+function statusText(status: AssistantPendingAction['status'], verb: ActionVerb, isSet: boolean): string {
+  const text = VERB_TEXT[verb]
+  switch (status) {
+    case 'RUNNING':
+      return text.running
+    case 'EXECUTED':
+      return text.done
+    case 'FAILED':
+      return isSet ? text.failed : text.notDone
+    case 'REJECTED':
+      return 'Cancelled, nothing changed'
+    case 'EXPIRED':
+      return 'Expired, nothing changed'
+    default:
+      return 'Waiting for your confirmation'
+  }
 }
 
 /** How many names of a set a card shows before the person asks for all of them. */
@@ -186,11 +219,19 @@ export default function AssistantPendingActionCard({ render }: { render: Assista
   // a run over a set arrives as an update; a table's own bulk delete is still a delete
   const deletes = render.toolName === 'delete_record' || (isSet && (render.processName ?? '').endsWith(BULK_DELETE_SUFFIX))
   const Icon = deletes ? Trash2 : render.toolName === 'create_record' ? Plus : PencilLine
-  const verb = deletes ? 'Delete' : render.toolName === 'create_record' ? 'Create' : 'Save'
   const runsOther = isSet && render.actionKind === 'process_run' && !deletes && !(render.processName ?? '').endsWith(BULK_EDIT_SUFFIX)
+  // one verb for the button and for every status text, so a delete never reads as a save
+  const verb: ActionVerb = deletes ? 'delete' : runsOther ? 'run' : render.toolName === 'create_record' ? 'create' : 'save'
+  const verbText = VERB_TEXT[verb]
   // the number being confirmed is on the control itself
-  const confirmText = !isSet ? verb : runsOther ? `Run on ${total}` : `${verb} ${total}`
+  const confirmText = !isSet ? verbText.label : verb === 'run' ? `Run on ${total}` : `${verbText.label} ${total}`
   const resultHref = internalAppHref(action?.href ?? render.href)
+  const resultLink = status !== 'REJECTED' && status !== 'EXPIRED' ? resultHref : null
+  const message = status !== 'EXECUTED' ? error || action?.message || null : null
+  // the strip of the buttons is drawn only while it holds something: the buttons, or the result link
+  const hasFooter = pending || Boolean(resultLink)
+  // and the heading draws its rule only above something
+  const hasBody = render.changes.length > 0 || isSet || Boolean(message) || hasFooter
   const tone = status === 'EXECUTED' ? 'text-emerald-700 dark:text-emerald-400' : status === 'FAILED' ? 'text-destructive' : 'text-muted-foreground'
 
   /**
@@ -207,7 +248,7 @@ export default function AssistantPendingActionCard({ render }: { render: Assista
       // the record screens on the page show the saved values without a reload
       if (decided.status === 'EXECUTED') await queryClient.invalidateQueries()
     } catch (e) {
-      setError(getErrorMessage(e, confirm ? 'The change could not be saved.' : 'The action could not be cancelled.'))
+      setError(getErrorMessage(e, confirm ? 'The action could not be completed.' : 'The action could not be cancelled.'))
       getAssistantAction(render.actionId).then(setAction).catch(() => undefined)
     } finally {
       setBusy(false)
@@ -216,12 +257,12 @@ export default function AssistantPendingActionCard({ render }: { render: Assista
 
   return (
     <div className="rounded-lg border border-border bg-card" data-qqq-id="assistant-pending-action" role="group" aria-label={`Proposed change: ${render.summary}`}>
-      <div className="flex items-start gap-2 border-b border-border px-3 py-2">
+      <div className={`flex items-start gap-2 ${hasBody ? 'border-b border-border ' : ''}px-3 py-2`}>
         <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-foreground break-words">{render.summary}</p>
           <p className={`text-xs ${tone}`} aria-live="polite" data-qqq-id="assistant-pending-action-status">
-            {STATUS_TEXT[status]}
+            {statusText(status, verb, isSet)}
             {action?.resultSummary && status !== 'PENDING' ? ` · ${action.resultSummary}` : ''}
           </p>
         </div>
@@ -237,41 +278,43 @@ export default function AssistantPendingActionCard({ render }: { render: Assista
         </dl>
       )}
       {isSet && <RecordSet records={records} total={total} noun={noun} />}
-      {(error || action?.message) && status !== 'EXECUTED' && (
-        <p className="px-3 pb-2 text-xs text-destructive" role="alert">{error ?? action?.message}</p>
+      {message && (
+        <p className="px-3 pb-2 text-xs text-destructive" role="alert">{message}</p>
       )}
-      <div className="flex flex-wrap items-center gap-2 border-t border-border px-3 py-2">
-        {pending ? (
-          <>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => decide(true)}
-              className={`inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-xs font-medium pointer-coarse:min-h-11 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 ${deletes ? 'bg-destructive text-white hover:bg-destructive/90' : 'bg-primary text-primary-foreground hover:bg-primary/90'}`}
-              data-qqq-id="assistant-pending-action-confirm"
-              {...(isSet && !busy ? { 'aria-label': `${confirmText} ${noun}` } : {})}
-            >
-              <Check className="h-3.5 w-3.5" aria-hidden="true" />
-              {busy ? 'Working…' : confirmText}
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => decide(false)}
-              className="inline-flex items-center gap-1 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent pointer-coarse:min-h-11 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
-              data-qqq-id="assistant-pending-action-cancel"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-              Cancel
-            </button>
-          </>
-        ) : null}
-        {resultHref && status !== 'REJECTED' && status !== 'EXPIRED' && (
-          <Link href={resultHref} className="ml-auto inline-flex items-center gap-1 rounded text-xs font-medium text-primary hover:underline pointer-coarse:min-h-11 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            Open {render.tableLabel}
-          </Link>
-        )}
-      </div>
+      {hasFooter && (
+        <div className="flex flex-wrap items-center gap-2 border-t border-border px-3 py-2">
+          {pending ? (
+            <>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => decide(true)}
+                className={`inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-xs font-medium pointer-coarse:min-h-11 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 ${deletes ? 'bg-destructive text-white hover:bg-destructive/90' : 'bg-primary text-primary-foreground hover:bg-primary/90'}`}
+                data-qqq-id="assistant-pending-action-confirm"
+                {...(isSet && !busy ? { 'aria-label': `${confirmText} ${noun}` } : {})}
+              >
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                {busy ? 'Working…' : confirmText}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => decide(false)}
+                className="inline-flex items-center gap-1 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent pointer-coarse:min-h-11 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+                data-qqq-id="assistant-pending-action-cancel"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                Cancel
+              </button>
+            </>
+          ) : null}
+          {resultLink && (
+            <Link href={resultLink} className="ml-auto inline-flex items-center gap-1 rounded text-xs font-medium text-primary hover:underline pointer-coarse:min-h-11 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              Open {render.tableLabel}
+            </Link>
+          )}
+        </div>
+      )}
     </div>
   )
 }
