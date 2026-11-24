@@ -20,7 +20,8 @@
 
 import { z } from 'zod'
 
-import type { QRecord, QRecordInput, QQueryFilter, QueryJoin } from '@/types'
+import type { QRecord, QQueryFilter, QueryJoin } from '@/types'
+import type { SendableRecordInput, SendableValues } from '@/lib/utils/record-write-values'
 import apiClient from './client'
 import {
   QRecordSchema,
@@ -318,14 +319,14 @@ function savedRecord(response: unknown, tableName: string): QRecord {
  * Files remain binary, arrays are JSON, null clears a field and undefined is omitted.
  * Resolves only when exactly one valid record is returned without record errors.
  * @param tableName - Exact backend table identifier.
- * @param values - Field values to save.
+ * @param values - Field values to save, held to the table's not-editable rule by `sendableValues`.
  * @param associations - Exact named descendants using the explicit recursive wire format.
  * @returns The validated saved record.
  */
 export async function insertRecord(
   tableName: string,
-  values: Record<string, unknown>,
-  associations?: Record<string, QRecordInput[]>
+  values: SendableValues,
+  associations?: Record<string, SendableRecordInput[]>
 ): Promise<QRecord> {
   const formData = recordFormData(values)
   if (associations !== undefined) formData.set('associations', JSON.stringify(await associationWireValues(associations)))
@@ -340,7 +341,8 @@ export async function insertRecord(
  * same value rules as insert.
  * @param tableName - Exact backend table identifier.
  * @param primaryKey - Record identifier, encoded as one path segment.
- * @param values - Field values to change; undefined fields remain untouched.
+ * @param values - Field values to change, held to the table's not-editable rule by
+ *   `sendableValues`; undefined fields remain untouched.
  * @param associations - Named child records the record keeps (same wire format as insert): the
  *   backend updates children with a key, inserts those without, and deletes the ones left out.
  * @param expectedVersion - Version as loaded; omitted only when the table has no version.
@@ -349,8 +351,8 @@ export async function insertRecord(
 export async function updateRecord(
   tableName: string,
   primaryKey: string | number,
-  values: Record<string, unknown>,
-  associations?: Record<string, QRecordInput[]>,
+  values: SendableValues,
+  associations?: Record<string, SendableRecordInput[]>,
   expectedVersion?: string
 ): Promise<QRecord> {
   const formData = recordFormData(values)
@@ -388,7 +390,7 @@ export async function deleteRecord(
  * @param groups - Exact named child records prepared by the form.
  * @returns JSON-safe values, including explicit BLOB tags.
  */
-async function associationWireValues(groups: Record<string, QRecordInput[]>): Promise<unknown> {
+async function associationWireValues(groups: Record<string, SendableRecordInput[]>): Promise<unknown> {
   let count = 0
   /**
    * Encode one bounded level without sending any partial request.
@@ -396,7 +398,7 @@ async function associationWireValues(groups: Record<string, QRecordInput[]>): Pr
    * @param depth - Association depth, excluding the root record.
    * @returns JSON-safe exact groups.
    */
-  async function encode(input: Record<string, QRecordInput[]>, depth: number): Promise<unknown> {
+  async function encode(input: Record<string, SendableRecordInput[]>, depth: number): Promise<unknown> {
     if (depth > 64 && Object.values(input).some(records => records.length > 0)) throw new Error('Full copy exceeds 64 association levels.')
     return Object.fromEntries(await Promise.all(Object.entries(input).map(async ([name, records]) => [name, await Promise.all(records.map(async record => {
       if (++count > 1000) throw new Error('Full copy exceeds 1000 associated records.')

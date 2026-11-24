@@ -24,6 +24,7 @@
  */
 
 import type { QRecord, QTableMetaData, QWidgetMetaData } from '@/types'
+import type { WriteTable } from '@/lib/utils/record-write-values'
 
 /** Record context for widgets embedded in a record view section. */
 export interface WidgetRecordContext {
@@ -141,9 +142,11 @@ export interface WidgetFormContext {
   setValues: (values: Record<string, unknown>) => void
   /**
    * Replaces the child records a widget manages for a named association of the form's
-   * table; they are saved with the parent record (Material `associationsFromWidgets`).
+   * table; they are saved with the parent record (Material `associationsFromWidgets`). The
+   * form sends each record's key and editable values only; `table` is what the widget knows of
+   * the child table (its fields and key), used when the form cannot read that table's metadata.
    */
-  setAssociation: (associationName: string, records: Array<Record<string, unknown>>) => void
+  setAssociation: (associationName: string, records: Array<Record<string, unknown>>, table?: WriteTable) => void
   /**
    * Registers a check the form runs before it saves or submits (Material `addSubValidations`);
    * pass `null` to remove it. The check shows its own messages and returns them (none means valid).

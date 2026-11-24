@@ -19,7 +19,8 @@ import React from 'react'
 
 import { fireEvent, render, screen } from '@testing-library/react'
 import { useForm } from 'react-hook-form'
-import { expect, it, vi } from 'vitest'
+import { axe } from 'jest-axe'
+import { describe, expect, it, vi } from 'vitest'
 
 import type { QFieldMetaData } from '@/types'
 
@@ -27,6 +28,53 @@ import { DynamicFormField } from './DynamicFormField'
 import { FieldLabel } from '@/components/records/FieldLabel'
 
 vi.mock('@/lib/context/q-context', () => ({ useHelpHelpActive: () => false }))
+
+/** Hosts a field that is not editable, with the props a form gives it. */
+function ReadOnlyHarness({ type = 'STRING', error, ...props }: { type?: QFieldMetaData['type']; error?: string } & Partial<React.ComponentProps<typeof DynamicFormField>>) {
+  const { register, control } = useForm<Record<string, unknown>>()
+  const field = { name: 'status', label: 'Status', type, isEditable: false } as QFieldMetaData
+  const errors = error ? { status: { type: 'server', message: error } } : {}
+  return <DynamicFormField field={field} register={register} control={control} errors={errors} {...props} />
+}
+
+describe('a field that is not editable', () => {
+  it.each([false, true])('is never an input, whether or not the form is disabled (disabled=%s)', (disabled) => {
+    const { container } = render(<ReadOnlyHarness disabled={disabled} readOnlyValue="OPEN" />)
+    expect(container.querySelector('input, select, textarea, button')).toBeNull()
+    expect(container.querySelector('dt')).toHaveTextContent('Status')
+    const value = container.querySelector('dd')!
+    expect(value).toHaveTextContent('OPEN')
+    expect(value).toHaveAttribute('data-qqq-id', 'status')
+    expect(container.querySelector('[tabindex], [disabled], [aria-disabled]')).toBeNull()
+  })
+
+  it.each([false, true])('is left out when it has nothing to show, and a disabled form does not reveal it (disabled=%s)', (disabled) => {
+    const { container } = render(<ReadOnlyHarness disabled={disabled} />)
+    expect(container).toBeEmptyDOMElement()
+  })
+
+  it('shows the stored value on an edit screen, and not a preset', () => {
+    const record = { tableName: 't', values: { status: 'SHIPPED' }, displayValues: { status: 'Shipped' } }
+    const { container } = render(<ReadOnlyHarness showReadOnly record={record} readOnlyValue="OPEN" />)
+    expect(container.querySelector('dd')).toHaveTextContent('Shipped')
+  })
+
+  it('shows a preset as text by its type, with a label the form knows for it', () => {
+    expect(render(<ReadOnlyHarness type="BOOLEAN" readOnlyValue={true} />).container.querySelector('dd')).toHaveTextContent('Yes')
+    expect(render(<ReadOnlyHarness type="BOOLEAN" readOnlyValue={false} />).container.querySelector('dd')).toHaveTextContent('No')
+    expect(render(<ReadOnlyHarness type="INTEGER" readOnlyValue={17} displayValueOverrides={{ status: 'Acme' }} />).container.querySelector('dd')).toHaveTextContent('Acme')
+    expect(render(<ReadOnlyHarness type="INTEGER" readOnlyValue={0} />).container.querySelector('dd')).toHaveTextContent('0')
+  })
+
+  it('shows a message about it under the value, tied to the value, which can then take focus from a script but not from Tab', async () => {
+    const { container } = render(<ReadOnlyHarness readOnlyValue="OPEN" error="Status cannot be changed." />)
+    const value = container.querySelector('dd')!
+    expect(container.querySelector('#field-status-error')).toHaveTextContent('Status cannot be changed.')
+    expect(value).toHaveAttribute('aria-describedby', 'field-status-error')
+    expect(value).toHaveAttribute('tabindex', '-1')
+    expect(await axe(container)).toHaveNoViolations()
+  })
+})
 
 /** Hosts a real field with React Hook Form registration and state. */
 function Harness({ metadata }: { metadata: Partial<QFieldMetaData> }) {

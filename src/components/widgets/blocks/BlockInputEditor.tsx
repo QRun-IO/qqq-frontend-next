@@ -73,7 +73,9 @@ export function BlockInputEditor({ fieldsByName, field, widgetName, form, disabl
     event.preventDefault()
     onEnter(event.target.value.trim())
   }}>
-    <DynamicFormField formMethods={form} fieldsByName={fieldsByName} field={{ ...field, label: field.label || field.name, isEditable: field.isEditable !== false }}
+    {/* A block's input is not a field of a record: one its block marks read-only stays the locked input it has
+        always been (`disabled` below), where a record form shows a field that is not editable as text. */}
+    <DynamicFormField formMethods={form} fieldsByName={fieldsByName} field={{ ...field, label: field.label || field.name, isEditable: true }}
       idPrefix={`block-${widgetName}`} register={form.register} control={form.control} errors={form.formState.errors}
       contextValues={contextValues} disabled={readOnly} possibleValueContext={possibleValueContext} placeholder={placeholder} />
   </div>

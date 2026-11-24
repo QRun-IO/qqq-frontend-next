@@ -74,4 +74,14 @@ describe('form adjuster metadata (QRun-IO/qqq#720)', () => {
     expect(start.fields.note.label).toBe('note')
     expect(applyAdjustedDefinitions(start, { updatedFieldValues: { note: 'x' } })).toBe(start)
   })
+
+  it('keeps a field the server\'s table marks not editable not editable, whatever an adjuster says', () => {
+    const server = table({ fields: { ...table().fields, locked: field('locked', { isEditable: false }) } })
+    const output = { updatedFieldMetaData: { locked: field('locked', { isEditable: true, label: 'Locked' }), note: field('note', { isEditable: false }) } }
+    const adjusted = applyAdjustedDefinitions(server, output, server)
+    expect(adjusted.fields.locked).toMatchObject({ isEditable: false, label: 'Locked' })
+    // an adjuster may still lock a field the table lets a person edit, and unlock it again
+    expect(adjusted.fields.note.isEditable).toBe(false)
+    expect(applyAdjustedDefinitions(adjusted, { updatedFieldMetaData: { note: field('note', { isEditable: true }) } }, server).fields.note.isEditable).toBe(true)
+  })
 })

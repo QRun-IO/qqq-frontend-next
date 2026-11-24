@@ -16,8 +16,9 @@
 
 /** @file Bounded, exact named association drafts for a single recursive insert. */
 
-import type { QRecord, QRecordInput, QTableMetaData } from '@/types'
-import { adornmentString } from './adornment-utils'
+import type { QRecord, QTableMetaData } from '@/types'
+import { sendableValues } from './record-write-values'
+import type { SendableRecordInput } from './record-write-values'
 import { defaultValuesForCopy, zodSchemaFromTableMetadata, validateCopyPasswords } from './zod-from-metadata'
 
 export const MAX_COPY_DEPTH = 64
@@ -29,7 +30,6 @@ export interface CopyNode {
   table: QTableMetaData
   values: Record<string, unknown>
   fields: string[]
-  companions: Record<string, unknown>
   groups: Record<string, CopyNode[]>
 }
 
@@ -87,15 +87,6 @@ export function prepareCopyTree(table: QTableMetaData, source: QRecord, tables: 
     }
     const defaults = defaultValuesForCopy(active, record.values)
     const values = Object.fromEntries(fields.map(name => [name, Array.isArray(defaults[name]) ? [...defaults[name] as unknown[]] : defaults[name]]))
-    const companions: Record<string, unknown> = {}
-    for (const name of fields) {
-      if (active.fields[name].type !== 'BLOB') continue
-      const companion = adornmentString(active.fields[name], 'FILE_DOWNLOAD', 'fileNameField')
-      if (companion && !assigned.includes(companion) && companion !== active.primaryKeyField) {
-        if (!active.fields[companion] || active.fields[companion].isHidden || !Object.prototype.hasOwnProperty.call(record.values, companion)) throw new Error('Full copy file metadata is unavailable.')
-        if (!fields.includes(companion)) companions[companion] = record.values[companion]
-      }
-    }
     const groups: Record<string, CopyNode[]> = Object.create(null)
     const associations = active.associations ?? []
     const declared = new Set(associations.map(association => association.name))
@@ -122,7 +113,7 @@ export function prepareCopyTree(table: QTableMetaData, source: QRecord, tables: 
       })
       groups[association.name] = records.map((child, index) => visit(childTable, child, [...path, association.name, index], childFields))
     }
-    return { path: JSON.stringify(path), table: active, values, fields, companions, groups }
+    return { path: JSON.stringify(path), table: active, values, fields, groups }
   }
   return visit(table, source, [], [])
 }
@@ -132,9 +123,10 @@ export function prepareCopyTree(table: QTableMetaData, source: QRecord, tables: 
  * @param root - Prepared source tree.
  * @param edits - Values keyed by unambiguous named path.
  * @param rootValues - Current validated root values, when saving.
- * @returns Named child inputs; source primary keys and assigned links remain absent.
+ * @returns Named child inputs; source primary keys, assigned links and every field a child's
+ *   table marks not editable (a file's name field among them) remain absent.
  */
-export function copyTreePayload(root: CopyNode, edits: Record<string, Record<string, unknown>>, rootValues?: Record<string, unknown>): Record<string, QRecordInput[]> {
+export function copyTreePayload(root: CopyNode, edits: Record<string, Record<string, unknown>>, rootValues?: Record<string, unknown>): Record<string, SendableRecordInput[]> {
   const pendingKey = Symbol('key assigned by insert')
   /**
    * Validate drafts and prospective join values without serializing old links.
@@ -142,7 +134,7 @@ export function copyTreePayload(root: CopyNode, edits: Record<string, Record<str
    * @param parentValues - New values, including internally propagated assignments.
    * @returns Exact descendant inputs.
    */
-  function groups(node: CopyNode, parentValues: Record<string, unknown>): Record<string, QRecordInput[]> {
+  function groups(node: CopyNode, parentValues: Record<string, unknown>): Record<string, SendableRecordInput[]> {
     return Object.fromEntries(Object.entries(node.groups).map(([name, children]) => [name, children.map(child => {
       const parsed = zodSchemaFromTableMetadata(child.table, child.fields, true).safeParse(edits[child.path] ?? child.values)
       if (!parsed.success) {
@@ -151,7 +143,7 @@ export function copyTreePayload(root: CopyNode, edits: Record<string, Record<str
         throw new Error(`${child.table.label}: ${field ? `${field.label}: ` : ''}${issue.message}`)
       }
       validateCopyPasswords(child.table, parsed.data, child.fields)
-      const values = { ...child.companions, ...parsed.data }
+      const values: Record<string, unknown> = { ...parsed.data }
       const key = child.table.primaryKeyField
       if (values[key] === '' || values[key] == null) delete values[key]
       const association = node.table.associations!.find(item => item.name === name)!
@@ -166,7 +158,7 @@ export function copyTreePayload(root: CopyNode, edits: Record<string, Record<str
         else prospective[childField] = value
       }
       const nested = groups(child, prospective)
-      return { values, ...(Object.keys(nested).length ? { associatedRecords: nested } : {}) }
+      return { values: sendableValues(child.table, values), ...(Object.keys(nested).length ? { associatedRecords: nested } : {}) }
     })]))
   }
   return groups(root, rootValues ?? root.values)

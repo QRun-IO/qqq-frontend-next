@@ -98,8 +98,15 @@ export interface DynamicFormProps {
    */
   record?: QRecord
 
-  /** Show non-editable fields as read-only controls (the edit screen does; create and copy do not). */
+  /** Show every non-editable field read-only with its stored value (the edit screen). */
   showReadOnlyFields?: boolean
+
+  /**
+   * Values to show read-only for non-editable fields of a record that has no stored values yet
+   * (create and copy): a preset the form was opened with, or the field's own default. A
+   * non-editable field with no entry here stays out of such a form; none is ever an input.
+   */
+  readOnlyValues?: Record<string, unknown>
 
   /** Screen roles used to choose field help content, most specific first. */
   helpRoles?: readonly string[]
@@ -206,8 +213,8 @@ export interface RenderableFormSectionOptions {
   fieldNamesToInclude?: string[]
   /** Whether non-editable fields are shown read-only (the edit screen). */
   showReadOnlyFields?: boolean
-  /** Whether the whole form is disabled (non-editable fields are then shown too). */
-  disabled?: boolean
+  /** Non-editable fields that have a value to show on a create or copy form, by name. */
+  readOnlyValues?: Record<string, unknown>
   /** Widget metadata by name, for widget sections edited on record screens. */
   widgets?: Record<string, QWidgetMetaData>
 }
@@ -221,7 +228,7 @@ export interface RenderableFormSectionOptions {
  * @returns The renderable sections.
  */
 export function renderableFormSections(tableMetaData: QTableMetaData, options: RenderableFormSectionOptions = {}): RenderableFormSection[] {
-  const { sections, fieldNamesToInclude, showReadOnlyFields = false, disabled = false, widgets } = options
+  const { sections, fieldNamesToInclude, showReadOnlyFields = false, readOnlyValues, widgets } = options
   return (sections ?? tableMetaData.sections ?? [])
     .filter((section) => !section.isHidden && !section.hidden)
     .map((section) => {
@@ -232,7 +239,8 @@ export function renderableFormSections(tableMetaData: QTableMetaData, options: R
         .filter((f): f is QFieldMetaData => {
           if (!f) return false
           if (f.isHidden) return false
-          if (!f.isEditable && !isRestricted(f) && !showReadOnlyFields && !disabled) return false
+          // locking the form (while it saves) reveals nothing: a non-editable field is shown or not by its value
+          if (!f.isEditable && !isRestricted(f) && !showReadOnlyFields && !(readOnlyValues && f.name in readOnlyValues)) return false
           if (fieldNamesToInclude && !fieldNamesToInclude.includes(f.name)) return false
           return true
         })
@@ -277,6 +285,7 @@ export function DynamicForm({
   dirtyFields,
   record,
   showReadOnlyFields = false,
+  readOnlyValues,
   helpRoles,
   enforceMaxLength = true,
   formLabel,
@@ -351,7 +360,7 @@ export function DynamicForm({
   }
 
   if (hasSections && tableMetaData) {
-    const renderable = renderableFormSections(tableMetaData, { sections, fieldNamesToInclude, showReadOnlyFields, disabled, widgets })
+    const renderable = renderableFormSections(tableMetaData, { sections, fieldNamesToInclude, showReadOnlyFields, readOnlyValues, widgets })
     return (
       <div className={cn('space-y-6', className)} data-qqq-id="dynamic-form">
         {formLabel && (
@@ -444,6 +453,7 @@ export function DynamicForm({
                         possibleValueContext={possibleValueContext}
                         record={record}
                         showReadOnly={showReadOnlyFields}
+                        readOnlyValue={readOnlyValues?.[f.name]}
                         helpRoles={helpRoles}
                         helpKey={`${helpKeyPrefix}field:${f.name}`}
                         enforceMaxLength={enforceMaxLength}
@@ -490,6 +500,7 @@ export function DynamicForm({
               possibleValueContext={possibleValueContext}
               record={record}
               showReadOnly={showReadOnlyFields}
+              readOnlyValue={readOnlyValues?.[f.name]}
               helpRoles={helpRoles}
               helpKey={`${helpKeyPrefix}field:${f.name}`}
               enforceMaxLength={enforceMaxLength}

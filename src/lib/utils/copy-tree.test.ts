@@ -84,7 +84,7 @@ describe('Full copy draft', () => {
     expect(copyTreePayload(tree, edits, { firstName: 'Changed' })['care / first'][0].values).toEqual({ key: 'new', firstName: 'Child' })
     expect(() => copyTreePayload(tree, edits, { firstName: null })).toThrow(/relationship/)
   })
-  it('copies binary bytes and read-only filename companions without defaulting explicit nulls', async () => {
+  it('copies binary bytes without defaulting explicit nulls, and never sends a filename field that is not editable', async () => {
     const f = fixture()
     f.child.fields.blob = { ...f.child.fields.firstName, name: 'blob', type: 'BLOB', adornments: [{ type: 'FILE_DOWNLOAD', values: { fileNameField: 'filename', defaultMimeType: 'image/png' } }] }
     f.child.fields.filename = { ...f.child.fields.firstName, name: 'filename', isEditable: false }
@@ -97,7 +97,9 @@ describe('Full copy draft', () => {
     const file = result.values.blob as File
     expect(file.name).toBe('photo.png'); expect(file.type).toBe('image/png')
     expect(await new Promise(resolve => { const reader = new FileReader(); reader.onload = () => resolve(Array.from(new Uint8Array(reader.result as ArrayBuffer))); reader.readAsArrayBuffer(file) })).toEqual([0, 128, 255])
-    expect(result.values).toMatchObject({ filename: 'photo.png', optional: null })
+    expect(result.values).toMatchObject({ optional: null })
+    // the server refuses a value for a field that is not editable; the file carries its own name
+    expect(result.values).not.toHaveProperty('filename')
     expect(record.values.blob).toBe('AID/')
   })
   it('keeps repeated source identities as two independent named paths', () => {

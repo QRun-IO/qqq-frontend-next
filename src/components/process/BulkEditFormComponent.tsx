@@ -30,6 +30,7 @@ import React, { useState } from 'react'
 import type { QFieldMetaData, QIcon } from '@/types'
 
 import { getDependencies, missingDependencies } from '@/lib/utils/contingent-fields'
+import { isNotEditable, sendableValues } from '@/lib/utils/record-write-values'
 
 import { DynamicFormField } from '@/components/forms/DynamicFormField'
 import { SectionIcon } from '@/components/layout/MetadataIcon'
@@ -82,7 +83,10 @@ export function BulkEditFormComponent({ index }: BulkEditFormComponentProps) {
   const { step, form, isWorking, tableMetaData, values, processName } = useProcessStep()
   const [enabled, setEnabled] = useState<Record<string, boolean>>({})
   const [error, setError] = useState<string | null>(null)
-  const sourceFields = (step.formFields ?? []).filter((field) => !field.isHidden && field.isEditable !== false)
+  // A field is offered only when neither the step nor the table's own metadata marks it not
+  // editable. A bulk edit has no single stored value to show for such a field, so it is left out
+  // rather than listed without a switch.
+  const sourceFields = (step.formFields ?? []).filter((field) => !field.isHidden && field.isEditable !== false && !isNotEditable(tableMetaData?.fields[field.name]))
   const nonDistinct = values.nonDistinctPVSFields && typeof values.nonDistinctPVSFields === 'object'
     ? values.nonDistinctPVSFields as Record<string, string[]> : null
   // The legacy warning map uses labels, not field names. Resolve only unambiguous labels.
@@ -122,7 +126,9 @@ export function BulkEditFormComponent({ index }: BulkEditFormComponentProps) {
     }
     if (!valid) return { maySubmit: false }
     setError(null)
-    return { maySubmit: true, values: { ...submitted, bulkEditEnabledFields: enabledFields.map((field) => field.name).join(',') } }
+    // the same rule as a record save: nothing the table marks not editable is named or sent
+    const sent = sendableValues({ fields: { ...fieldsByName, ...tableMetaData?.fields } }, submitted)
+    return { maySubmit: true, values: { ...sent, bulkEditEnabledFields: Object.keys(sent).join(',') } }
   })
 
   if (fields.length === 0) {

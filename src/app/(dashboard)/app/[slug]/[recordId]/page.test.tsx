@@ -299,4 +299,14 @@ describe('RecordViewPage independent association loading', () => {
     expect(screen.queryByRole('button', { name: '+ Add Pet' })).not.toBeInTheDocument()
   })
 
+  it('offers no Add for a child table that takes no insert, though this person may insert', async () => {
+    const { pet } = fixture(true)
+    expect(pet.capabilities).toContain('TABLE_INSERT')
+    pet.capabilities = pet.capabilities.filter((capability) => capability !== 'TABLE_INSERT')
+    server.use(recordGet('/table/person/1', () => HttpResponse.json({ ...baseRecord, associatedRecords: { pets: [{ tableName: 'pet', values: { id: 2, name: 'Readable pet' } }] } })))
+    renderPage()
+    expect(await screen.findByRole('link', { name: 'View All' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: '+ Add Pet' })).not.toBeInTheDocument()
+  })
+
 })

@@ -58,7 +58,7 @@ const field = (name: string, label: string, type = 'STRING', extra: object = {})
   ({ name, label, type, isRequired: false, isEditable: true, isHeavy: false, isHidden: false, adornments: [], ...extra })
 
 const CUSTOMER = {
-  name: 'customer', label: 'Customer', primaryKeyField: 'id', insertPermission: true,
+  name: 'customer', label: 'Customer', primaryKeyField: 'id', insertPermission: true, capabilities: ['TABLE_INSERT'],
   fields: { id: field('id', 'ID', 'INTEGER', { isEditable: false }), name: field('name', 'Name', 'STRING', { isRequired: true }), email: field('email', 'Email'), region: field('region', 'Region') },
   sections: [{ name: 'identity', label: 'Identity', tier: 'T1', fieldNames: ['id', 'name', 'email'] }],
   quickCreateSectionName: 'identity',
@@ -112,6 +112,17 @@ describe('RelatedRecordPickerDialog', () => {
       filter: expect.objectContaining({ criteria: [expect.objectContaining({ fieldName: 'region' })] }),
     })))
     expect(screen.getByRole('button', { name: /Filters \(1\)/ })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['takes no insert', { capabilities: ['TABLE_QUERY'] }],
+    ['is not this person\'s to insert into', { insertPermission: false }],
+  ])('SINGLE: offers no quick-create when the target table %s', async (_name, change) => {
+    vi.mocked(useTableMetaData).mockImplementation(((name: string | undefined) => ({ data: name === 'customer' ? { ...CUSTOMER, ...change } : undefined })) as never)
+    render(<RelatedRecordPickerDialog tableName="sales_order" picker={SINGLE} onSelect={vi.fn()} onClose={vi.fn()} />)
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    await waitFor(() => expect(mockQuery).toHaveBeenCalled())
+    expect(screen.queryByRole('button', { name: /New Customer/ })).not.toBeInTheDocument()
   })
 
   it('SINGLE: quick-create shows the section fields, inserts, and selects the new record', async () => {

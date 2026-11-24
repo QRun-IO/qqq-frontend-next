@@ -120,7 +120,8 @@ function InlineEnumField({ field, id, control, error, disabled }: {
   field: QFieldMetaData; id: string; control: Control<Record<string, unknown>>; error?: FieldError; disabled: boolean
 }) {
   const options = field.inlinePossibleValueSource?.enumValues ?? []
-  const isDisabled = disabled || !field.isEditable
+  // a field that is not editable never reaches this select: the row shows it as text
+  const isDisabled = disabled
   return (
     <Controller
       name={field.name}
@@ -298,7 +299,7 @@ function RowBuilderRowFormComponent({
         </div>
       )}
       <div ref={fieldsRef} data-row-fields="" className="grid min-w-0 flex-1 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(12rem,1fr))]">
-        {fields.map((field) => hasInlineEnum(field) && !field.isHidden
+        {fields.map((field) => hasInlineEnum(field) && !field.isHidden && field.isEditable
           ? <InlineEnumField key={field.name} field={field} id={`${idPrefix}-field-${field.name}`} control={control} error={errors[field.name] as FieldError | undefined} disabled={disabled} />
           : (
             <DynamicFormField

@@ -40,6 +40,8 @@ import { Check, ExternalLink, Filter, Loader2, Plus, Search } from 'lucide-react
 import type { QFieldMetaData, QQueryFilter, QRecord, QRelatedRecordPicker, QTableMetaData } from '@/types'
 import { addRelatedPicker, prepareRelatedPicker, queryRelatedPicker, removeRelatedPicker } from '@/lib/api/related-record-picker'
 import { insertRecord } from '@/lib/api/tables'
+import { canInsertRecords } from '@/lib/auth/permissions'
+import { sendableValues } from '@/lib/utils/record-write-values'
 import { useMetaData, useTableMetaData } from '@/lib/hooks/use-metadata'
 import { useSavedViews } from '@/lib/hooks/use-saved-views'
 import { useQContext } from '@/lib/context/q-context'
@@ -331,7 +333,7 @@ export function RelatedRecordPickerDialog({ tableName, picker, primaryKey, formV
           setStep('browse')
         }
       }}
-      headerActions={step === 'browse' && picker.canCreateTarget && target?.insertPermission !== false && (
+      headerActions={step === 'browse' && picker.canCreateTarget && (target === undefined || canInsertRecords(target)) && (
         <button type="button" onClick={() => setStep('create')} className={buttonClass('secondary', 'sm')} aria-label={`New ${target?.label ?? ''}`} data-qqq-id="related-picker-new">
           <Plus className="h-4 w-4" aria-hidden="true" />
           <span className="hidden sm:inline" aria-hidden="true">{`New ${target?.label ?? ''}`}</span>
@@ -595,7 +597,7 @@ function QuickCreatePanel({ table, onCreated, onCancel }: { table: QTableMetaDat
     setSaving(true)
     try {
       const cleaned = Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined && value !== ''))
-      onCreated(await insertRecord(table.name, cleaned))
+      onCreated(await insertRecord(table.name, sendableValues(table, cleaned)))
     } catch (caught) {
       setError(getErrorMessage(caught))
     } finally {

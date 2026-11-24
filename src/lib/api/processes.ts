@@ -316,7 +316,11 @@ function refusedResponse(error: unknown): ProcessErrorResponse {
     const normalized = normalizeProcessResponse(body)
     if (status === 403) {
       const traceId = normalized.type === 'ERROR' ? normalized.traceId : undefined
-      return { type: 'ERROR', processUUID: normalized.processUUID, status, error: 'Permission denied.', userFacingError: 'You do not have permission to run this process.', ...(traceId ? { traceId } : {}) }
+      // A refusal that says why (a bulk process of a table that does not take the write: "Records
+      // of Orders cannot be changed.") is shown in the server's words; a bare denial keeps ours.
+      const said = normalized.type === 'ERROR' ? (normalized.userFacingError ?? normalized.error).trim() : ''
+      const reason = said && said !== 'Unexpected server response.' && !/^permission denied\.?$/i.test(said) ? said : undefined
+      return { type: 'ERROR', processUUID: normalized.processUUID, status, error: 'Permission denied.', userFacingError: reason ?? 'You do not have permission to run this process.', ...(traceId ? { traceId } : {}) }
     }
     if (normalized.type === 'ERROR' && normalized.error !== 'Unexpected server response.') {
       return { ...normalized, status }

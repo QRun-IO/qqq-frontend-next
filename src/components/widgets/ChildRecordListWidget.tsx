@@ -38,6 +38,7 @@ import Link from 'next/link'
 import { Download } from 'lucide-react'
 
 import type { FieldAdornment, QFieldMetaData, QRecord, QTableMetaData } from '@/types'
+import { canInsertRecords } from '@/lib/auth/permissions'
 import { useMetaData } from '@/lib/hooks/use-metadata'
 import { useContainerWidth } from '@/lib/hooks/use-container-width'
 import { cn } from '@/lib/utils/cn'
@@ -436,7 +437,11 @@ export function ChildRecordListWidget({ widgetMetaData, data, recordContext, for
   // related-record pickers (MULTI_CHILD, LINK) of the hosting record whose rows go into this list;
   // they save immediately, so only on the record view (not inside an edit form)
   const relatedPickers = recordContext?.recordId && !formContext ? childPickersFor(recordContext.tableMetaData, table.name) : []
-  const showToolbar = data.canAddChildRecord === true || widgetMetaData.showExportButton === true || relatedPickers.length > 0
+  // "Add new" opens the child table's own create form, so it is offered only when that table takes
+  // an insert from this person (its capability and permission, where the instance metadata tells).
+  const childTable = allTables?.[table.name]
+  const mayAddChild = data.canAddChildRecord === true && (childTable === undefined || canInsertRecords(childTable))
+  const showToolbar = mayAddChild || widgetMetaData.showExportButton === true || relatedPickers.length > 0
 
   const columnToggle = hiddenCount > 0 || showAllColumns ? (
     <button
@@ -460,7 +465,7 @@ export function ChildRecordListWidget({ widgetMetaData, data, recordContext, for
           {relatedPickers.length > 0 && recordContext?.recordId && (
             <ChildListRelatedPickers pickers={relatedPickers} tableName={recordContext.tableName} primaryKey={recordContext.recordId} widgetName={widgetName} onChanged={onReload} />
           )}
-          {data.canAddChildRecord === true && (
+          {mayAddChild && (
             // a plain anchor: the record view reacts to the hash change (Next's Link would not fire it)
             <a
               href={addChildHref(data, table.name, recordContext?.record?.values)}

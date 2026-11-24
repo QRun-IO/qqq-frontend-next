@@ -99,6 +99,51 @@ export function recordWriteMessages(error: unknown): string[] | undefined {
   return forRecord === true && Array.isArray(errors) ? errors.filter((item): item is string => typeof item === 'string') : undefined
 }
 
+/** One entry of a bad request's `fieldErrors` (UI API 1.6.0): a field of the request and what is wrong with it. */
+export interface ServerFieldError {
+  /** The field's name. */
+  field: string
+  /** The server's message about it. */
+  message: string
+}
+
+/**
+ * The fields a refused request names, from the `fieldErrors` of a 400 answer, so a form can show
+ * each message by its field. A server that does not send them, and any other failure, gives none.
+ *
+ * @param error - The unknown error thrown by an API call.
+ * @returns The named fields and their messages, in the server's order.
+ */
+export function serverFieldErrors(error: unknown): ServerFieldError[] {
+  if (!(error instanceof AxiosError) || error.response?.status !== 400) return []
+  const body: unknown = error.response.data
+  const listed = body && typeof body === 'object' ? (body as { fieldErrors?: unknown }).fieldErrors : undefined
+  if (!Array.isArray(listed)) return []
+  return listed.flatMap((entry: unknown) => {
+    if (!entry || typeof entry !== 'object') return []
+    const { field, message } = entry as { field?: unknown; message?: unknown }
+    return typeof field === 'string' && field !== '' && typeof message === 'string' && message.trim() !== '' ? [{ field, message }] : []
+  })
+}
+
+/**
+ * Whether a refusal says more than its `fieldErrors` do. The message of a refused record write
+ * joins every reason (`Error updating Order: Status cannot be changed. and Missing value in
+ * required field: Name`), while `fieldErrors` holds only the reasons tied to one field; a reason
+ * left over must still be shown.
+ *
+ * @param whole - The refusal's whole message.
+ * @param named - Its field errors.
+ * @returns `true` when text remains once the field messages, the "Error ...ing <table>:" lead-in
+ *   and the words that join the reasons are taken away.
+ */
+export function uncoveredByFieldErrors(whole: string, named: readonly ServerFieldError[]): boolean {
+  let rest = whole
+  for (const { message } of named) rest = rest.split(message).join(' ')
+  rest = rest.replace(/^\s*Error \w+ing [^:]*:/u, ' ').replace(/\band\b/giu, ' ')
+  return /[\p{L}\p{N}]/u.test(rest)
+}
+
 /** Read the server's correlation identifier for quiet error details.
  * @param error - An HTTP error or BasicErrorResponseV1.
  * @returns A trace identifier, when supplied.

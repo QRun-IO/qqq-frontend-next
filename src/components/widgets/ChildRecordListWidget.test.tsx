@@ -193,6 +193,29 @@ describe('ChildRecordListWidget', () => {
       .toBe(`/app/accWidgetHostChild/create#/defaultValues=${encodeURIComponent('{"hostId":1}')}/disabledFields=${encodeURIComponent('{"hostId":1}')}`)
   })
 
+  it('offers Add new only when the child table takes an insert from this person', async () => {
+    const add: ChildRecordListPayload = { ...payload, canAddChildRecord: true }
+    const child = { name: 'accWidgetHostChild', insertPermission: true, capabilities: ['TABLE_QUERY', 'TABLE_INSERT'] }
+    const addLink = () => document.querySelector(`[data-qqq-id="child-record-add-${meta.name}"]`)
+
+    // the instance metadata is not loaded, or does not list the table: the server's flag decides, as before
+    const unknown = render(<ChildRecordListWidget widgetMetaData={meta} data={add} />)
+    expect(addLink()).not.toBeNull()
+    unknown.unmount()
+
+    instance.value = { tables: { accWidgetHostChild: child }, widgets: {} }
+    const allowed = render(<ChildRecordListWidget widgetMetaData={meta} data={add} />)
+    await waitFor(() => expect(addLink()).not.toBeNull())
+    allowed.unmount()
+
+    for (const refused of [{ ...child, capabilities: ['TABLE_QUERY'] }, { ...child, insertPermission: false }]) {
+      instance.value = { tables: { accWidgetHostChild: refused }, widgets: {} }
+      const view = render(<ChildRecordListWidget widgetMetaData={meta} data={add} />)
+      await waitFor(() => expect(addLink()).toBeNull())
+      view.unmount()
+    }
+  })
+
   it('maps Material view-all paths to the Next record query route', () => {
     expect(nextViewAllHref('/app/path/table?filter=x', 'table')).toBe('/app/table?filter=x')
     expect(nextViewAllHref('/app/path/table', 'table')).toBe('/app/table')

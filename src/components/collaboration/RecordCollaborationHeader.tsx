@@ -25,6 +25,8 @@ import { useRealtimeChannel } from '@/lib/hooks/use-realtime-channel'
 import { getRecordFeatures, putAssignment } from '@/lib/api/collaboration'
 import { queryKeys } from '@/lib/query-client'
 import { updateRecord } from '@/lib/api/tables'
+import { canEditRecords } from '@/lib/auth/permissions'
+import { isNotEditable, sendableValues } from '@/lib/utils/record-write-values'
 import { recordVersion } from '@/lib/utils/record-version'
 import { pluralize } from '@/lib/utils/string-utils'
 import { PresenceAvatars, PresenceReconnecting } from './PresenceAvatars'
@@ -49,7 +51,16 @@ export function RecordCollaborationHeader({
   const features = table.recordFeatures
   const [share, setShare] = useState(false)
   const [assign, setAssign] = useState(false)
-  const [role, setRole] = useState<'ownerUserId' | 'assigneeUserId'>('assigneeUserId')
+  // A role kept in a field of the record is assigned by updating that field, so it is offered
+  // only when the table takes an update from this person and does not mark the field not
+  // editable; a role the collaboration service keeps is assigned through its own route.
+  const roleField = { assigneeUserId: features?.ownership?.assigneeFieldName, ownerUserId: features?.ownership?.ownerFieldName }
+  const roles = (['assigneeUserId', 'ownerUserId'] as const).filter((name) => {
+    const nativeField = roleField[name]
+    return !nativeField || (canEditRecords(table) && !isNotEditable(table.fields[nativeField]))
+  })
+  const [chosenRole, setRole] = useState<'ownerUserId' | 'assigneeUserId'>('assigneeUserId')
+  const role = roles.includes(chosenRole) ? chosenRole : (roles[0] ?? chosenRole)
   const [selected, setSelected] = useState<string[]>([])
   const cache = useQueryClient()
   const realtime = features?.features?.some((f) => f === 'PRESENCE' || f === 'FOLLOW') === true
@@ -69,15 +80,12 @@ export function RecordCollaborationHeader({
   })
   const assignment = useMutation({
     mutationFn: async () => {
-      const nativeField =
-        role === 'ownerUserId'
-          ? features?.ownership?.ownerFieldName
-          : features?.ownership?.assigneeFieldName
+      const nativeField = roleField[role]
       if (nativeField) {
         await updateRecord(
           table.name,
           pk,
-          { [nativeField]: selected[0] ?? null },
+          sendableValues(table, { [nativeField]: selected[0] ?? null }),
           undefined,
           recordVersion(table, record)
         )
@@ -133,7 +141,7 @@ export function RecordCollaborationHeader({
         </dl>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        {available && capabilities?.assign === true && (
+        {available && capabilities?.assign === true && roles.length > 0 && (
           <button
             type="button"
             className={collaborationButton}
@@ -171,8 +179,8 @@ export function RecordCollaborationHeader({
               className={collaborationButton}
               data-qqq-id="assignment-role"
             >
-              <option value="assigneeUserId">Assignee</option>
-              <option value="ownerUserId">Owner</option>
+              {roles.includes('assigneeUserId') && <option value="assigneeUserId">Assignee</option>}
+              {roles.includes('ownerUserId') && <option value="ownerUserId">Owner</option>}
             </select>
           </label>
           <PeoplePicker record={target} selected={selected} onChange={setSelected} requireRead />

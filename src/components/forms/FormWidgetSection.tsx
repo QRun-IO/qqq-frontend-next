@@ -31,6 +31,7 @@ import type { QRecord, QTableMetaData, QWidgetMetaData } from '@/types'
 import { fetchWidgetData } from '@/lib/api/widgets'
 import { HANDLES_OWN_ERRORS } from '@/lib/query-client'
 import { getErrorMessage } from '@/lib/utils/error-utils'
+import type { WriteTable } from '@/lib/utils/record-write-values'
 
 import type { ChildRecordListPayload } from '@/components/widgets/ChildRecordListWidget'
 import type { WidgetFormContext } from '@/components/widgets/widget-types'
@@ -73,8 +74,8 @@ export interface FormWidgetSectionProps {
   tableMetaData: QTableMetaData
   /** Writes values into the form. */
   setValues: (values: Record<string, unknown>) => void
-  /** Replaces a managed association's records. */
-  setAssociation: (name: string, records: Array<Record<string, unknown>>) => void
+  /** Replaces a managed association's records; `table` is what the widget knows of the child table. */
+  setAssociation: (name: string, records: Array<Record<string, unknown>>, table?: WriteTable) => void
   /** Registers a check run before saving. */
   registerValidator: (key: string, validate: (() => string[]) | null) => void
   /** Gives dynamic widgets the parent React Hook Form and field registration. */

@@ -24,6 +24,7 @@ import type { AnalysisDefinition } from '@/types/data-analysis'
 import { insertRecord } from '@/lib/api/tables'
 import { analysisSql, exportAnalysis, exportSavedAnalysis } from '@/lib/api/data-analysis'
 import { chartPng, downloadAnalysisFile } from '@/lib/utils/analysis-download'
+import { codeOwnedValues } from '@/lib/utils/record-write-values'
 import { AnalysisDialog } from './AnalysisDialog'
 import { controlClass, ProfileError } from './ProfileParts'
 
@@ -89,7 +90,7 @@ export function AnalysisActions({
     mutationFn: () =>
       insertRecord(
         'data_analysis_saved',
-        savedAnalysisValues(definition, tableName, name, description, shared, chartKind)
+        codeOwnedValues(savedAnalysisValues(definition, tableName, name, description, shared, chartKind))
       ),
     onSuccess: (record) => {
       setOpen(false)

@@ -162,6 +162,15 @@ describe('Processes API', () => {
       })
     })
 
+    it('shows why a 403 refused the process when the server says so, and keeps its own wording for a bare denial', async () => {
+      const { default: apiClient } = await import('./client')
+      const { processInit } = await import('./processes')
+      vi.mocked(apiClient.post).mockRejectedValue(httpError(403, { processUUID: 'p', error: 'Records of Orders cannot be changed.' }))
+      await expect(processInit('order.bulkEdit')).resolves.toMatchObject({ type: 'ERROR', status: 403, userFacingError: 'Records of Orders cannot be changed.' })
+      vi.mocked(apiClient.post).mockRejectedValue(httpError(403, { processUUID: 'p', error: 'Permission denied.' }))
+      await expect(processInit('order.bulkEdit')).resolves.toMatchObject({ type: 'ERROR', status: 403, userFacingError: 'You do not have permission to run this process.' })
+    })
+
     it('turns a 400 with an error body into that error', async () => {
       const { default: apiClient } = await import('./client')
       vi.mocked(apiClient.post).mockRejectedValue(httpError(400, { processUUID: 'p', error: 'Bad filename' }))

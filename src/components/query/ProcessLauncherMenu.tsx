@@ -96,7 +96,10 @@ export function buildActionEntries({ tableMetaData, allProcesses, processes, sel
     if (!name) continue
     const process = allProcesses[name]
     if (!process || process.hasPermission === false) continue
-    if (capabilities === undefined && (!hasCapability(tableMetaData, action.capability) || !tableMetaData[action.permission])) continue
+    // The server's `available` says the process exists and this person may run it; it does not say
+    // the table takes that write. A table without the capability refuses it, so it is not offered.
+    if (!hasCapability(tableMetaData, action.capability)) continue
+    if (capabilities === undefined && !tableMetaData[action.permission]) continue
     bulk.push({
       key: action.suffix,
       label: action.label,

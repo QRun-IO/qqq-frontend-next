@@ -17,6 +17,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import apiClient from './client'
 import { updateRecord } from './tables'
+import { sendableValues } from '@/lib/utils/record-write-values'
 import { readRealtimeStream } from './realtime'
 import {
   createTask,
@@ -36,7 +37,7 @@ it('sends expectedVersion as a query parameter, with changed values in the multi
   vi.mocked(apiClient.patch).mockResolvedValue({
     record: { tableName: 'person', values: { id: 1, firstName: 'Mine' } },
   })
-  await updateRecord('person', 1, { firstName: 'Mine' }, undefined, '2026-10-01T12:34:56.123456Z')
+  await updateRecord('person', 1, sendableValues({ fields: {} }, { firstName: 'Mine' }), undefined, '2026-10-01T12:34:56.123456Z')
   expect(apiClient.patch).toHaveBeenCalledWith(
     '/table/person/1',
     expect.any(FormData),

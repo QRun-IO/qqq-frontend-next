@@ -16,6 +16,7 @@ import type { EdiGuideTreeV1, EdiRuleV1, EdiTargetV1, EdiValidationV1 } from '@/
 import { getEdiGuide, getEdiTarget, validateEdiRules } from '@/lib/api/edi'
 import { deleteRecord, getRecord, insertRecord, updateRecord } from '@/lib/api/tables'
 import { loadMetaData } from '@/lib/api/metadata'
+import { codeOwnedValues } from '@/lib/utils/record-write-values'
 import {
   canDeleteRecords,
   canEditRecords,
@@ -187,9 +188,11 @@ export function MapperWorkspace({
           JSON.stringify(rule) === JSON.stringify(saved.find((old) => old.id === rule.id))
         )
           continue
-        const record = rule.id
-          ? await updateRecord('edi_map_rule', rule.id, { ...rule, mapId })
-          : await insertRecord('edi_map_rule', { ...rule, mapId })
+        // the key names the rule in the address of an update; it is not one of the values saved
+        const { id: ruleId, ...ruleValues } = rule
+        const record = ruleId
+          ? await updateRecord('edi_map_rule', ruleId, codeOwnedValues({ ...ruleValues, mapId }))
+          : await insertRecord('edi_map_rule', codeOwnedValues({ ...ruleValues, mapId }))
         const id = Number(record.values.id)
         if (!Number.isSafeInteger(id) || id <= 0) {
           setNeedsReload(true)

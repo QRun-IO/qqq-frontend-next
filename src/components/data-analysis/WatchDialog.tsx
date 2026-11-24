@@ -23,6 +23,7 @@ import { toast } from 'sonner'
 import type { DataAnalysisCapabilityFieldV1, QueryFilter } from '@/types/data-analysis'
 import { insertRecord } from '@/lib/api/tables'
 import { previewWatch } from '@/lib/api/data-analysis'
+import { codeOwnedValues } from '@/lib/utils/record-write-values'
 import { AnalysisDialog } from './AnalysisDialog'
 import { controlClass, ProfileError } from './ProfileParts'
 const ProfileChart = dynamic(() => import('./ProfileChart'), { ssr: false })
@@ -103,7 +104,7 @@ export function WatchDialog({
               ? { delta: parameters.delta, n: parameters.n }
               : {}),
       }
-      return insertRecord('data_analysis_watch', {
+      return insertRecord('data_analysis_watch', codeOwnedValues({
         name: name.trim(),
         table_name: tableName,
         filter_json: JSON.stringify(filter ?? {}),
@@ -117,7 +118,7 @@ export function WatchDialog({
         parameters_json: JSON.stringify(params),
         severity,
         enabled: true,
-      })
+      }))
     },
     onSuccess: (record) => {
       setId(String(record.values.id))

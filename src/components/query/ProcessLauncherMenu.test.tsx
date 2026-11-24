@@ -51,8 +51,21 @@ describe('ProcessLauncherMenu Material CSS hooks', () => {
 
 it.each(['bulkInsert', 'bulkEdit', 'bulkEditWithFile', 'bulkDelete'] as const)('routes %s using its declared capability', (action) => {
   const custom = process('custom', 'Custom')
-  const args = { tableMetaData: { ...table, clientCapabilities: { [action]: { available: true, processName: 'custom' } } }, allProcesses: { custom }, processes: [], selectionCount: 1 }
+  const writable: QTableMetaData = { ...table, capabilities: ['TABLE_QUERY', 'TABLE_INSERT', 'TABLE_UPDATE', 'TABLE_DELETE'] }
+  const args = { tableMetaData: { ...writable, clientCapabilities: { [action]: { available: true, processName: 'custom' } } }, allProcesses: { custom }, processes: [], selectionCount: 1 }
   expect(buildActionEntries(args).bulk.map((entry) => entry.process.name)).toEqual(['custom'])
   expect(buildActionEntries({ ...args, tableMetaData: { ...table, clientCapabilities: { [action]: { available: false, processName: 'custom' } } } }).bulk).toEqual([])
   expect(buildActionEntries({ ...args, tableMetaData: { ...table, clientCapabilities: {} }, allProcesses: { 'person.bulkEdit': custom } }).bulk).toEqual([])
+})
+
+it.each([
+  ['bulkInsert', 'TABLE_INSERT'], ['bulkEdit', 'TABLE_UPDATE'], ['bulkEditWithFile', 'TABLE_UPDATE'], ['bulkDelete', 'TABLE_DELETE'],
+] as const)('does not offer %s for a table without %s, though the server says the process is available', (action, capability) => {
+  // "available" is the server's word that the process exists and may be run, not that the table takes the write
+  const custom = process('custom', 'Custom')
+  const all = ['TABLE_QUERY', 'TABLE_INSERT', 'TABLE_UPDATE', 'TABLE_DELETE'] as const
+  const tableMetaData: QTableMetaData = { ...table, insertPermission: true, capabilities: all.filter((name) => name !== capability),
+    clientCapabilities: { [action]: { available: true, processName: 'custom' } } }
+  expect(buildActionEntries({ tableMetaData, allProcesses: { custom }, processes: [], selectionCount: 1 }).bulk).toEqual([])
+  expect(buildActionEntries({ tableMetaData: { ...tableMetaData, capabilities: [...all] }, allProcesses: { custom }, processes: [], selectionCount: 1 }).bulk).toHaveLength(1)
 })

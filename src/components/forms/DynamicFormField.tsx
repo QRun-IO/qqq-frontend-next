@@ -98,8 +98,14 @@ interface DynamicFormFieldProps {
   possibleValueContext?: PossibleValueContext
   /** The record being edited: read-only display values, current files and selected labels. */
   record?: QRecord
-  /** Render a non-editable field as a read-only control instead of omitting it. */
+  /** Show a non-editable field read-only with the stored value of `record` (the edit screen). */
   showReadOnly?: boolean
+  /**
+   * The value to show read-only for a non-editable field when there is no stored record to read
+   * it from (a preset or a default on a create or copy form). Without it, and without
+   * `showReadOnly`, a non-editable field is left out; it is never rendered as an input.
+   */
+  readOnlyValue?: unknown
   /** Screen roles used to choose help content, most specific first. */
   helpRoles?: readonly string[]
   /** Limit typing to `maxLength` (process forms); record forms leave it to the server's too-long policy. */
@@ -185,8 +191,9 @@ function DirtyWrapper({
  * 2. If a `FILE_UPLOAD` adornment or `BLOB` type is present → {@link FileUploadField}.
  * 3. Otherwise dispatches by `field.type` to the appropriate primitive field component.
  *
- * Hidden fields (`isHidden: true`) and non-editable fields (when the form is
- * not in disabled mode) are suppressed entirely.
+ * Hidden fields (`isHidden: true`) are suppressed entirely. A non-editable field is never an
+ * input, whether or not the form is disabled: it is text with its label (its stored value on an
+ * edit screen, a preset or default where one is given), and is left out when it has nothing to show.
  *
  * When `isDirty` is `true`, the field is wrapped in a container with a left
  * accent border to indicate an unsaved change.
@@ -210,6 +217,7 @@ export function DynamicFormField({
   possibleValueContext,
   record,
   showReadOnly = false,
+  readOnlyValue,
   helpRoles,
   enforceMaxLength = true,
   onFieldBlur,
@@ -220,11 +228,14 @@ export function DynamicFormField({
   const helpHelpActive = useHelpHelpActive()
   if (field.isHidden) return null
   if (isRestricted(field)) return <div className="space-y-1" data-qqq-id={`readonly-${field.name}`}><span className="block text-sm font-medium">{field.label}</span><MaskedValue tier={field.accessTier === 'MASKED' ? 'MASKED' : 'REVEALABLE'} value={record?.displayValues?.[field.name] ?? record?.values[field.name]} /></div>
-  if (!field.isEditable && !disabled && !showReadOnly) return null
+  // A WIDGET-adorned value is a computed display (widget data), not an editable value.
+  const computedDisplay = !field.isEditable && hasAdornment(field, 'WIDGET')
+  if (computedDisplay && (showReadOnly || !disabled)) return null
+  if (!field.isEditable && !computedDisplay && !showReadOnly && readOnlyValue === undefined) return null
 
   const fieldId = `${idPrefix ? `${idPrefix}-` : ''}field-${field.name}`
   const fieldError = errors[field.name] as FieldError | undefined
-  const isDisabled = disabled || !field.isEditable
+  const isDisabled = disabled
   const dataQqqId = field.name
   // Typing stops at the limit only for a field that refuses over-long values (ERROR); otherwise
   // the counter and the server's policy handle it.
@@ -242,12 +253,19 @@ export function DynamicFormField({
     ? { onBlur: (event: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => onFieldBlur(field.name, event.target.value) }
     : undefined)
 
-  if (!field.isEditable && showReadOnly) {
-    // A WIDGET-adorned value is a computed display (widget data), not an editable value.
-    if (hasAdornment(field, 'WIDGET')) return null
+  if (!field.isEditable && !computedDisplay) {
     return (
       <FieldWithHelp field={field} helpId={helpDescribedBy}>
-        <ReadOnlyFormField field={field} fieldId={fieldId} record={record} helpDescribedBy={helpDescribedBy} labelExtra={helpIcon} />
+        <ReadOnlyFormField
+          field={field}
+          fieldId={fieldId}
+          record={showReadOnly ? record : undefined}
+          value={showReadOnly ? undefined : readOnlyValue}
+          displayValue={showReadOnly ? undefined : displayValueOverrides?.[field.name]}
+          error={fieldError?.message}
+          helpDescribedBy={helpDescribedBy}
+          labelExtra={helpIcon}
+        />
       </FieldWithHelp>
     )
   }
@@ -647,34 +665,51 @@ function currentFile(field: QFieldMetaData, record: QRecord | undefined): { name
 }
 
 /**
- * A non-editable field on the edit screen: its label and current value, shown
- * read-only (never submitted).
+ * A non-editable field of a form: its label and value as text, never an input and never
+ * submitted. It takes no place in the tab order and nothing in it is disabled; a screen reader
+ * reads it as a term and its value. A message the server sends about the field (a refused save)
+ * is shown under the value and announced, and the value can then take focus from the form's
+ * "go to the first problem" step, though still not from the Tab key.
  *
  * @param props - Component properties.
  * @param props.field - Field metadata.
  * @param props.fieldId - Control id.
- * @param props.record - The record being edited.
+ * @param props.record - The record being edited, whose stored value is shown.
+ * @param props.value - The value to show when there is no stored record (a preset or a default).
+ * @param props.displayValue - The label of that value, when the form knows one.
+ * @param props.error - A message about the field.
  * @param props.helpDescribedBy - Help element id, if any.
- * @returns The read-only control.
+ * @returns The read-only field.
  */
-function ReadOnlyFormField({ field, fieldId, record, helpDescribedBy, labelExtra }: {
-  field: QFieldMetaData; fieldId: string; record?: QRecord; helpDescribedBy?: string; labelExtra?: React.ReactNode
+function ReadOnlyFormField({ field, fieldId, record, value, displayValue, error, helpDescribedBy, labelExtra }: {
+  field: QFieldMetaData; fieldId: string; record?: QRecord; value?: unknown; displayValue?: string; error?: string
+  helpDescribedBy?: string; labelExtra?: React.ReactNode
 }) {
-  const raw = record?.values[field.name]
-  const display = record?.displayValues?.[field.name]
+  const raw = record ? record.values[field.name] : value
+  const display = record ? record.displayValues?.[field.name] : displayValue
   const text = field.type === 'DATE_TIME'
     ? (display && display !== raw ? display : (formatDateTime(raw) ?? (raw == null ? '' : String(raw))))
     : field.type === 'BOOLEAN' && raw != null ? (raw === true || raw === 'true' ? 'Yes' : 'No')
       : (display ?? (raw == null ? '' : String(raw)))
   return (
-    <dl className="flex flex-col gap-1" aria-describedby={helpDescribedBy}>
-      <dt id={`${fieldId}-label`} className="flex items-center text-sm font-medium text-muted-foreground" data-qqq-id={`field-label-${field.name}`}>
-        <span>{field.label}</span>
-        {labelExtra}
-      </dt>
-      <dd id={fieldId} className="min-h-5 whitespace-pre-wrap break-words text-sm text-foreground" data-qqq-id={field.name}>
-        {text || <span className="text-muted-foreground" aria-label="No value">{'\u2014'}</span>}
-      </dd>
-    </dl>
+    <div className="flex flex-col gap-1">
+      <dl className="flex flex-col gap-1" aria-describedby={helpDescribedBy}>
+        <dt id={`${fieldId}-label`} className="flex items-center text-sm font-medium text-muted-foreground" data-qqq-id={`field-label-${field.name}`}>
+          <span>{field.label}</span>
+          {labelExtra}
+        </dt>
+        <dd
+          id={fieldId}
+          tabIndex={error ? -1 : undefined}
+          aria-describedby={error ? `${fieldId}-error` : undefined}
+          className="min-h-5 whitespace-pre-wrap break-words rounded-sm text-sm text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          data-qqq-id={field.name}
+          data-invalid={error ? true : undefined}
+        >
+          {text || <span className="text-muted-foreground" aria-label="No value">{'\u2014'}</span>}
+        </dd>
+      </dl>
+      <FieldFooter id={fieldId} error={error} />
+    </div>
   )
 }

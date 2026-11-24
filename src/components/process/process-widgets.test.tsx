@@ -161,6 +161,21 @@ describe('process screens: fields and chrome (#725)', () => {
     expect(screen.getByRole('region', { name: 'Work' })).toHaveFocus()
   })
 
+  it('bulk edit offers no field the table marks not editable, though the step lists it, and sends none', async () => {
+    const metadata = { name: 'order', label: 'Order', primaryKeyField: 'id', sections: [],
+      fields: { name: field('name', 'Name'), status: { ...field('status', 'Status'), isEditable: false } } } as unknown as QTableMetaData
+    const { onSubmit } = renderStep({ name: 'edit', label: 'Edit', components: [{ type: 'BULK_EDIT_FORM' }],
+      formFields: [field('name', 'Name'), field('status', 'Status'), { ...field('code', 'Code'), isEditable: false }] }, {}, { tableMetaData: metadata })
+    expect(screen.getAllByRole('switch').map((toggle) => toggle.getAttribute('aria-label'))).toEqual(['Edit Name'])
+    expect(screen.queryByLabelText('Status')).toBeNull()
+    expect(screen.queryByLabelText('Code')).toBeNull()
+    await userEvent.click(screen.getByRole('switch', { name: 'Edit Name' }))
+    await userEvent.type(screen.getByLabelText('Name'), 'Quinn')
+    await userEvent.click(screen.getByRole('button', { name: /Next|Submit/ }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+    expect(onSubmit.mock.calls[0][0]).toEqual({ name: 'Quinn', bulkEditEnabledFields: 'name' })
+  })
+
   it('bulk edit gates B on an enabled parent and submits both values', async () => {
     const parent = field('country', 'Country')
     const dependent = { ...field('state', 'State'), possibleValueSourceName: 'states', possibleValueSourceDependsOn: ['country'] }

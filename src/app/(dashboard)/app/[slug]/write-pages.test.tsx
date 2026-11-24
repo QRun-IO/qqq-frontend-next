@@ -240,6 +240,25 @@ describe('Create and base edit use full metadata and actual write contracts', ()
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
   })
 
+  it.each([
+    ['create', 'TABLE_INSERT', 'People records cannot be created.'],
+    ['edit', 'TABLE_UPDATE', 'People records cannot be edited.'],
+    ['copy', 'TABLE_INSERT', 'People records cannot be created.'],
+  ] as const)('opened by its address, the %s page of a table without %s says so and offers no form', async (mode, capability, message) => {
+    const person = fixture()
+    expect(person.capabilities).toContain(capability)
+    person.capabilities = person.capabilities.filter((name) => name !== capability)
+    const read = vi.fn()
+    server.use(recordGet('/table/person/1', () => {
+      read()
+      return HttpResponse.json({ tableName: 'person', values: { id: 1, firstName: 'Must not load' } })
+    }))
+    renderPage(mode === 'create' ? <EntityCreatePage /> : mode === 'edit' ? <EntityEditPage /> : <EntityCopyPage />)
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(read).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+  })
+
   it('shows a failed base-copy source read without offering a blank create form', async () => {
     server.use(recordGet('/table/person/1', () => HttpResponse.json({ error: 'Source denied' }, { status: 403 })))
     renderPage(<EntityCopyPage />)

@@ -157,17 +157,24 @@ function adjustedSection(name: string, raw: QTableSection): QTableSection {
  * Applies an adjuster's field and section replacements to a form's table definition, as
  * Material replaces its field definitions and sections (only fields and sections the table has).
  *
+ * A field the server's table metadata marks not editable stays not editable whatever the adjuster
+ * says: the form would otherwise offer an input for a value the server refuses.
+ *
  * @param table - The form's current table definition.
  * @param output - The adjuster's output.
+ * @param serverTable - The table as the server's metadata describes it, before any adjuster.
  * @returns A new table definition, or the same one when nothing changed.
  */
-export function applyAdjustedDefinitions(table: QTableMetaData, output: FormAdjusterOutput): QTableMetaData {
+export function applyAdjustedDefinitions(table: QTableMetaData, output: FormAdjusterOutput, serverTable?: QTableMetaData): QTableMetaData {
   const fieldUpdates = Object.entries(output.updatedFieldMetaData ?? {}).filter(([name]) => table.fields[name])
   const sectionUpdates = output.updatedSectionMetaData ?? {}
   const sectionNames = Object.keys(sectionUpdates).filter((name) => table.sections.some((section) => section.name === name))
   if (fieldUpdates.length === 0 && sectionNames.length === 0) return table
   const fields = { ...table.fields }
-  for (const [name, raw] of fieldUpdates) fields[name] = adjustedField(name, raw, table.fields[name])
+  for (const [name, raw] of fieldUpdates) {
+    const adjusted = adjustedField(name, raw, table.fields[name])
+    fields[name] = serverTable?.fields[name]?.isEditable === false ? { ...adjusted, isEditable: false } : adjusted
+  }
   const sections = table.sections.map((section) => sectionNames.includes(section.name) ? adjustedSection(section.name, sectionUpdates[section.name]) : section)
   return { ...table, fields, sections }
 }

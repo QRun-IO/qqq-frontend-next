@@ -27,6 +27,7 @@ import { ArrowUpRight, ExternalLink, X } from 'lucide-react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 
 import type { QTableMetaData, QRecord, QAssociation } from '@/types'
+import { canInsertRecords } from '@/lib/auth/permissions'
 import { resolveAssociationValues, type AssociationTableState } from '@/lib/utils/association-utils'
 import { serializeFilter } from '@/lib/utils/filter-utils'
 import { cn } from '@/lib/utils/cn'
@@ -155,7 +156,7 @@ export function AssociatedRecords({
               <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
             </Link>
           )}
-          {joinTableMetaData.insertPermission && fixedValues && (
+          {canInsertRecords(joinTableMetaData) && fixedValues && (
             <button
               type="button"
               onClick={() => setCreateDialogOpen(true)}
@@ -292,7 +293,7 @@ export function AssociatedRecords({
         </>
       )}
       {/* Create child record dialog */}
-      {joinTableMetaData.insertPermission && fixedValues && (
+      {canInsertRecords(joinTableMetaData) && fixedValues && (
         <CreateChildRecordDialog
           open={createDialogOpen}
           onOpenChange={setCreateDialogOpen}

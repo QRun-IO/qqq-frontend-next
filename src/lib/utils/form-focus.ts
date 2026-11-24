@@ -21,15 +21,16 @@
  */
 
 /**
- * Finds a field's control in the form by the `data-qqq-id` the form puts on every control.
+ * Finds a field's control in the form by the `data-qqq-id` the form puts on every control. A
+ * field shown read-only has no control: its value (a `dd`) stands for it.
  *
  * @param form - The form element.
  * @param name - The field name.
- * @returns The control, if it is rendered.
+ * @returns The control or the read-only value, if it is rendered.
  */
 export function fieldElement(form: HTMLElement, name: string): HTMLElement | null {
   const id = name.split('"').join('')
-  const selector = ['input', 'textarea', 'select', 'button', '[role="combobox"]'].map((tag) => `${tag}[data-qqq-id="${id}"]`).join(', ')
+  const selector = ['input', 'textarea', 'select', 'button', '[role="combobox"]', 'dd'].map((tag) => `${tag}[data-qqq-id="${id}"]`).join(', ')
   return form.querySelector<HTMLElement>(selector)
 }
 

@@ -135,7 +135,8 @@ export function RowBuilderEditor({
   const emit = useCallback((next: BuilderRow[]) => {
     const context = formContextRef.current
     if (config.associationName && context.screen !== 'processStep') {
-      context.setAssociation(config.associationName, outputRows(next, fields, config, false))
+      // the row fields as the widget describes them: the form leaves out of each row what is not editable
+      context.setAssociation(config.associationName, outputRows(next, fields, config, false), { fields: Object.fromEntries(fields.map((field) => [field.name, field])) })
     } else {
       context.setValues({ [config.outputFieldName]: JSON.stringify(outputRows(next, fields, config, true)) })
     }

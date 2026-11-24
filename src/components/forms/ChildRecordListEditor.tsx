@@ -23,7 +23,6 @@
 
 'use client'
 
-import { writableValues } from '@/lib/utils/secured-data'
 import React, { useEffect, useRef, useState } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { Pencil, Plus, Trash2, X } from 'lucide-react'
@@ -125,13 +124,15 @@ export function ChildRecordListEditor({ widgetMetaData, data, formContext }: Chi
 
   const { setAssociation } = formContext
   /**
-   * Replaces the rows and hands them to the form as the association's records.
+   * Replaces the rows and hands them to the form as the association's records. The rows keep
+   * every value the widget returned, for the grid and the child dialog to show; the parent form
+   * sends of each only its key and what the child table lets a person edit.
    * @param next - The new rows.
    */
   const commit = (next: ChildRow[]) => {
     changed.current = true
     setRows(next)
-    setAssociation(associationName, next.map((row) => writableValues(row.values, (childTable ?? payloadTable)?.fields ?? {})))
+    setAssociation(associationName, next.map((row) => row.values), childTable ?? { fields: payloadTable?.fields ?? {}, primaryKeyField: payloadTable?.primaryKeyField })
   }
 
   if (!payloadTable || typeof payloadTable.name !== 'string') {

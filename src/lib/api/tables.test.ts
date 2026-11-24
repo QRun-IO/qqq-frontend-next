@@ -18,6 +18,11 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+import { sendableValues } from '@/lib/utils/record-write-values'
+
+/** Values as a caller hands them to the write functions: already held to the table's rule. */
+const sent = (values: Record<string, unknown>) => sendableValues({ fields: {} }, values)
+
 vi.mock('./client', () => ({
   default: {
     get: vi.fn(),
@@ -138,8 +143,8 @@ describe('Tables API', () => {
       vi.mocked(request).mockResolvedValue({ record: saved, warnings: [] })
       const values = { name: 'Saved' }
       const result = operation === 'insert'
-        ? await insertRecord('my table', values)
-        : await updateRecord('my table', 'one/two?', values)
+        ? await insertRecord('my table', sent(values))
+        : await updateRecord('my table', 'one/two?', sent(values))
       const [url, body, config] = vi.mocked(request).mock.calls[0]
       expect(url).toBe(operation === 'insert' ? '/table/my%20table' : '/table/my%20table/one%2Ftwo%3F')
       expect(body).toBeInstanceOf(FormData)
@@ -155,8 +160,8 @@ describe('Tables API', () => {
       vi.mocked(request).mockResolvedValue({ record: { tableName: 'person', values: { id: 1 } } })
       const file = new File(['data'], 'test.txt')
       const values = { clear: null, omitted: undefined, text: 'null', flag: false, zero: 0, file, tags: ['a', 'b'] }
-      if (operation === 'insert') await insertRecord('person', values)
-      else await updateRecord('person', 1, values)
+      if (operation === 'insert') await insertRecord('person', sent(values))
+      else await updateRecord('person', 1, sent(values))
       const form = vi.mocked(request).mock.calls[0][1] as FormData
       expect(form.get('clear')).toBe('')
       expect(form.has('omitted')).toBe(false)
@@ -173,7 +178,7 @@ describe('Tables API', () => {
       const saved = { tableName: 'person', values: { id: 1 }, warnings: [{ message: 'Review value' }],
         associatedRecords: { pets: [{ tableName: 'pet', values: { id: 2 } }] } }
       vi.mocked(operation === 'insert' ? apiClient.post : apiClient.patch).mockResolvedValue({ record: saved })
-      const result = await (operation === 'insert' ? insertRecord('person', {}) : updateRecord('person', 1, {}))
+      const result = await (operation === 'insert' ? insertRecord('person', sent({})) : updateRecord('person', 1, sent({})))
       expect(result).toEqual({ ...saved, warnings: ['Review value'] })
     })
 
@@ -181,7 +186,7 @@ describe('Tables API', () => {
       const { default: apiClient } = await import('./client')
       const { insertRecord, updateRecord } = await import('./tables')
       const values = { address: { city: 'Example' } }
-      await expect(operation === 'insert' ? insertRecord('person', values) : updateRecord('person', 1, values)).rejects.toThrow()
+      await expect(operation === 'insert' ? insertRecord('person', sent(values)) : updateRecord('person', 1, sent(values))).rejects.toThrow()
       expect(operation === 'insert' ? apiClient.post : apiClient.patch).not.toHaveBeenCalled()
     })
 
@@ -200,7 +205,7 @@ describe('Tables API', () => {
       const { default: apiClient } = await import('./client')
       const { insertRecord, updateRecord } = await import('./tables')
       vi.mocked(operation === 'insert' ? apiClient.post : apiClient.patch).mockResolvedValue(response)
-      const write = operation === 'insert' ? insertRecord('person', {}) : updateRecord('person', 1, {})
+      const write = operation === 'insert' ? insertRecord('person', sent({})) : updateRecord('person', 1, sent({}))
       await expect(write).rejects.toThrow()
     })
 
@@ -209,7 +214,7 @@ describe('Tables API', () => {
       const { insertRecord, updateRecord } = await import('./tables')
       const failure = new Error('Permission denied')
       vi.mocked(operation === 'insert' ? apiClient.post : apiClient.patch).mockRejectedValue(failure)
-      const write = operation === 'insert' ? insertRecord('person', {}) : updateRecord('person', 1, {})
+      const write = operation === 'insert' ? insertRecord('person', sent({})) : updateRecord('person', 1, sent({}))
       await expect(write).rejects.toBe(failure)
     })
   })
@@ -274,8 +279,8 @@ describe('Recursive insert transport', () => {
     const { default: apiClient } = await import('./client')
     vi.mocked(apiClient.post).mockResolvedValue({ record: { tableName: 'parent / a', values: { id: 7 }, associatedRecords: { 'named / group': [{ tableName: 'child', values: { id: 9 } }] } } })
     const { insertRecord } = await import('./tables')
-    const groups = { 'named / group': [{ values: { blob: new File([new Uint8Array([0, 128, 255])], 'bytes.bin'), clear: null, flag: false, zero: 0 }, associatedRecords: { empty: [] } }] }
-    await insertRecord('parent / a', { name: 'Copy' }, groups)
+    const groups = { 'named / group': [{ values: sent({ blob: new File([new Uint8Array([0, 128, 255])], 'bytes.bin'), clear: null, flag: false, zero: 0 }), associatedRecords: { empty: [] } }] }
+    await insertRecord('parent / a', sent({ name: 'Copy' }), groups)
     const call = vi.mocked(apiClient.post).mock.calls.at(-1)!
     expect(call[0]).toBe('/table/parent%20%2F%20a')
     expect(call[2]).toEqual({ headers: { 'Content-Type': 'multipart/form-data', 'X-QQQ-Association-Format': 'record-v1' } })
@@ -289,14 +294,14 @@ describe('Recursive transport boundaries', () => {
   it('allows 64 actual levels with a known empty group, but rejects a 65th record before HTTP', async () => {
     const { default: apiClient } = await import('./client'); const { insertRecord } = await import('./tables')
     vi.mocked(apiClient.post).mockClear().mockResolvedValue({ record: { tableName: 'parent', values: { id: 1 } } })
-    type Child = { values: Record<string, unknown>; associatedRecords: Record<string, Child[]> }
+    type Child = { values: ReturnType<typeof sent>; associatedRecords: Record<string, Child[]> }
     const root: Record<string, Child[]> = {}; let cursor = root
-    for (let i = 0; i < 64; i++) { const node: Child = { values: { name: 'value' }, associatedRecords: {} }; cursor.children = [node]; cursor = node.associatedRecords }
+    for (let i = 0; i < 64; i++) { const node: Child = { values: sent({ name: 'value' }), associatedRecords: {} }; cursor.children = [node]; cursor = node.associatedRecords }
     cursor.children = []
-    await insertRecord('parent', {}, root)
+    await insertRecord('parent', sent({}), root)
     expect(apiClient.post).toHaveBeenCalledTimes(1)
-    cursor.children.push({ values: { name: 'too deep' }, associatedRecords: {} })
-    await expect(insertRecord('parent', {}, root)).rejects.toThrow(/64/)
+    cursor.children.push({ values: sent({ name: 'too deep' }), associatedRecords: {} })
+    await expect(insertRecord('parent', sent({}), root)).rejects.toThrow(/64/)
     expect(apiClient.post).toHaveBeenCalledTimes(1)
   })
 })

@@ -36,7 +36,7 @@ vi.mock('@/components/query/FilterBuilder', () => ({ FilterBuilder: () => null }
 vi.mock('./RelatedPickerActions', () => ({ RelatedPickerActions: () => null }))
 
 const field = (name: string, label: string): QFieldMetaData => ({ name, label, type: 'INTEGER', possibleValueSourceName: name, isEditable: true, isRequired: false, isHidden: false, isHeavy: false, adornments: [] })
-const table = { name: 'address', label: 'Address', primaryKeyField: 'id', insertPermission: true,
+const table = { name: 'address', label: 'Address', primaryKeyField: 'id', insertPermission: true, capabilities: ['TABLE_INSERT'],
   fields: { country: field('country', 'Country'), state: { ...field('state', 'State'), possibleValueSourceDependsOn: ['country'] } },
   sections: [{ name: 'quick', label: 'Quick', fieldNames: ['country', 'state'], isHidden: false }], quickCreateSectionName: 'quick',
 } as unknown as QTableMetaData
