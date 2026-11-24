@@ -18,7 +18,7 @@
 
 import { describe, expect, it } from 'vitest'
 
-import { codeOwnedValues, isNotEditable, sendableValues } from './record-write-values'
+import { codeOwnedValues, createRefusal, fieldsAre, isBlankValue, isNotEditable, sendableValues, unsavableFields } from './record-write-values'
 import type { WriteTable } from './record-write-values'
 
 const table: WriteTable = {
@@ -93,5 +93,54 @@ describe('codeOwnedValues', () => {
     const sent = codeOwnedValues(values)
     expect(sent).toEqual(values)
     expect(sent).not.toBe(values)
+  })
+})
+
+describe('createRefusal: the one decision every create asks', () => {
+  const line: WriteTable = {
+    label: 'Order Line', primaryKeyField: 'id',
+    fields: {
+      id: { isEditable: false, label: 'Id' },
+      orderId: { isEditable: false, label: 'Order' },
+      clientId: { isEditable: false, label: 'Client' },
+      state: { isEditable: false, label: 'State', defaultValue: 'NEW' },
+      active: { isEditable: false, label: 'Active', defaultValue: 'true' },
+      sku: { isEditable: true, label: 'SKU' },
+      bare: { isEditable: false },
+    },
+  }
+
+  it('refuses a create that has to carry a value for a field that is not editable, and says which field and why', () => {
+    expect(createRefusal(line, { orderId: 7, sku: 'A-1' })).toBe('Order Line cannot be created from here: Order is not editable.')
+    expect(createRefusal(line, { orderId: 7, clientId: 3 })).toBe('Order Line cannot be created from here: Order and Client are not editable.')
+    expect(createRefusal(line, { orderId: 7, clientId: 3, state: 'PICKED' })).toBe('Order Line cannot be created from here: Order, Client and State are not editable.')
+    expect(createRefusal(line, { bare: 'x' })).toBe('Order Line cannot be created from here: bare is not editable.')
+    expect(createRefusal({ fields: line.fields }, { orderId: 7 })).toBe('This record cannot be created from here: Order is not editable.')
+  })
+
+  it('lets through what the server takes for such a field: nothing, a blank, and the field\'s own default', () => {
+    expect(createRefusal(line, {})).toBeNull()
+    expect(createRefusal(line, { sku: 'A-1' })).toBeNull()
+    expect(createRefusal(line, { orderId: null, clientId: '', state: undefined })).toBeNull()
+    expect(createRefusal(line, { state: 'NEW', active: true })).toBeNull()
+    expect(createRefusal(line, { active: false })).toBe('Order Line cannot be created from here: Active is not editable.')
+  })
+
+  it('does not hold the primary key, a field the server sets itself, or a name the table does not describe', () => {
+    expect(createRefusal(line, { id: 31 })).toBeNull()
+    expect(createRefusal(line, { orderId: 7, clientId: 3 }, { serverSets: ['orderId'] })).toBe('Order Line cannot be created from here: Client is not editable.')
+    expect(createRefusal(line, { orderId: 7 }, { serverSets: ['orderId'] })).toBeNull()
+    expect(createRefusal(line, { 'other.joined': 1, virtual: 2 })).toBeNull()
+  })
+
+  it('names the same fields as unsavableFields, in the order they were given', () => {
+    expect(unsavableFields(line, { state: 'PICKED', sku: 'A', orderId: 7 })).toEqual(['state', 'orderId'])
+    expect(fieldsAre(line, ['orderId'])).toBe('Order is')
+    expect(fieldsAre(line, ['orderId', 'clientId'])).toBe('Order and Client are')
+  })
+
+  it('counts undefined, null and empty text as no value, and nothing else', () => {
+    for (const blank of [undefined, null, '']) expect(isBlankValue(blank)).toBe(true)
+    for (const value of [0, false, ' ', 'x', []]) expect(isBlankValue(value)).toBe(false)
   })
 })

@@ -81,3 +81,18 @@ export function resolveAssociationValues(
   }
   return { values, reverse }
 }
+
+/**
+ * The fields of a child record that an association's join fills from its parent. The server
+ * sets them itself for a child sent with its parent, whatever is sent for them.
+ *
+ * @param parentTable - The parent's table metadata.
+ * @param associationName - The association the child is sent under.
+ * @returns The child's join fields (none when the parent does not declare the association).
+ */
+export function associationChildFields(parentTable: Pick<QTableMetaData, 'name' | 'associations'> | undefined, associationName: string): string[] {
+  const join = parentTable?.associations?.find((association) => association.name === associationName)?.join
+  if (!join?.joinOns) return []
+  const forward = join.leftTable === parentTable?.name
+  return join.joinOns.map((pair) => (forward ? pair.rightField : pair.leftField))
+}

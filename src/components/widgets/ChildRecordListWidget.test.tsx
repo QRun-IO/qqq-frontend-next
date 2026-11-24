@@ -216,6 +216,38 @@ describe('ChildRecordListWidget', () => {
     }
   })
 
+  it('does not offer Add new where the child\'s create form would refuse, and says why in its place', () => {
+    const addLink = () => document.querySelector(`[data-qqq-id="child-record-add-${meta.name}"]`)
+    const reason = () => document.querySelector(`[data-qqq-id="child-record-add-refused-${meta.name}"]`)
+    const tableWith = (hostId: object, region: object = {}): ChildTableMetaData => ({ ...childTable, fields: { ...childTable.fields, hostId: { name: 'hostId', label: 'Host', ...hostId }, region: { name: 'region', label: 'Region', ...region } } })
+    const add = (table: ChildTableMetaData, extra: Partial<ChildRecordListPayload> = {}): ChildRecordListPayload =>
+      ({ ...payload, childFrontendTableMetaData: table, canAddChildRecord: true, defaultValuesForNewChildRecords: { hostId: 1 }, ...extra })
+    const host = { tableName: 'accWidgetHost', recordId: '1', record: { tableName: 'accWidgetHost', values: { id: 1, region: 'EU' } }, tableMetaData: { name: 'accWidgetHost', fields: {} } } as never
+
+    // the child's link to its parent is a field a person may set: offered, as before
+    const offered = render(<ChildRecordListWidget widgetMetaData={meta} data={add(tableWith({ isEditable: true }))} recordContext={host} />)
+    expect(addLink()).not.toBeNull()
+    expect(reason()).toBeNull()
+    offered.unmount()
+
+    // the link is a field that is not editable: the new child would belong to nothing
+    const refused = render(<ChildRecordListWidget widgetMetaData={meta} data={add(tableWith({ isEditable: false }))} recordContext={host} />)
+    expect(addLink()).toBeNull()
+    expect(reason()).toHaveTextContent('Widget Host Child cannot be created from here: Host is not editable.')
+    refused.unmount()
+
+    // the link is editable, but a value copied from the parent goes into a field that is not
+    const copied = render(<ChildRecordListWidget widgetMetaData={meta} data={add(tableWith({ isEditable: true }, { isEditable: false }), { defaultValuesForNewChildRecordsFromParentFields: { region: 'region' } })} recordContext={host} />)
+    expect(addLink()).toBeNull()
+    expect(reason()).toHaveTextContent('Widget Host Child cannot be created from here: Region is not editable.')
+    copied.unmount()
+
+    // a server that says nothing of whether a field is editable has not said "not editable"
+    render(<ChildRecordListWidget widgetMetaData={meta} data={add(childTable)} recordContext={host} />)
+    expect(addLink()).not.toBeNull()
+    expect(reason()).toBeNull()
+  })
+
   it('maps Material view-all paths to the Next record query route', () => {
     expect(nextViewAllHref('/app/path/table?filter=x', 'table')).toBe('/app/table?filter=x')
     expect(nextViewAllHref('/app/path/table', 'table')).toBe('/app/table')

@@ -84,10 +84,10 @@ describe('Full copy draft', () => {
     expect(copyTreePayload(tree, edits, { firstName: 'Changed' })['care / first'][0].values).toEqual({ key: 'new', firstName: 'Child' })
     expect(() => copyTreePayload(tree, edits, { firstName: null })).toThrow(/relationship/)
   })
-  it('copies binary bytes without defaulting explicit nulls, and never sends a filename field that is not editable', async () => {
+  it('copies binary bytes without defaulting explicit nulls, with the file\'s name in the field that holds it', async () => {
     const f = fixture()
     f.child.fields.blob = { ...f.child.fields.firstName, name: 'blob', type: 'BLOB', adornments: [{ type: 'FILE_DOWNLOAD', values: { fileNameField: 'filename', defaultMimeType: 'image/png' } }] }
-    f.child.fields.filename = { ...f.child.fields.firstName, name: 'filename', isEditable: false }
+    f.child.fields.filename = { ...f.child.fields.firstName, name: 'filename', isRequired: false }
     f.child.fields.optional = { ...f.child.fields.firstName, name: 'optional', isRequired: false, defaultValue: 'default' }
     const record = f.source.associatedRecords!['care / first'][0]
     Object.assign(record.values, { blob: 'AID/', filename: 'photo.png', optional: null })
@@ -97,10 +97,27 @@ describe('Full copy draft', () => {
     const file = result.values.blob as File
     expect(file.name).toBe('photo.png'); expect(file.type).toBe('image/png')
     expect(await new Promise(resolve => { const reader = new FileReader(); reader.onload = () => resolve(Array.from(new Uint8Array(reader.result as ArrayBuffer))); reader.readAsArrayBuffer(file) })).toEqual([0, 128, 255])
-    expect(result.values).toMatchObject({ optional: null })
-    // the server refuses a value for a field that is not editable; the file carries its own name
-    expect(result.values).not.toHaveProperty('filename')
+    expect(result.values).toMatchObject({ optional: null, filename: 'photo.png' })
     expect(record.values.blob).toBe('AID/')
+  })
+
+  it('refuses the full copy of a child with a file whose name field is not editable, rather than copy the file without its name', () => {
+    const f = fixture()
+    f.child.fields.blob = { ...f.child.fields.firstName, name: 'blob', label: 'Photo', type: 'BLOB', isRequired: false, adornments: [{ type: 'FILE_DOWNLOAD', values: { fileNameField: 'filename', defaultMimeType: 'image/png' } }] }
+    f.child.fields.filename = { ...f.child.fields.firstName, name: 'filename', label: 'File Name', isRequired: false, isEditable: false }
+    const record = f.source.associatedRecords!['care / first'][0]
+    Object.assign(record.values, { blob: 'AID/', filename: 'photo.png' })
+    expect(() => prepareCopyTree(f.parent, f.source, f.tables))
+      .toThrow(`Full copy cannot copy the file of ${f.child.label}: File Name is not editable, so the copy would have no file name. Choose Base copy to copy this record only.`)
+    // a child without a file has no name to lose: it is copied, and the name field is not sent
+    record.values.blob = null
+    const tree = prepareCopyTree(f.parent, f.source, f.tables)
+    const node = tree.groups['care / first'][0]
+    expect(copyTreePayload(tree, { [node.path]: { ...node.values, key: 'new' } })['care / first'][0].values).not.toHaveProperty('filename')
+    // a name field the form does not show cannot be carried either
+    record.values.blob = 'AID/'
+    f.child.fields.filename = { ...f.child.fields.filename, isEditable: true, isHidden: true }
+    expect(() => prepareCopyTree(f.parent, f.source, f.tables)).toThrow('Full copy file metadata is unavailable.')
   })
   it('keeps repeated source identities as two independent named paths', () => {
     const f = fixture()

@@ -50,7 +50,8 @@ export function getErrorStatusCode(error: unknown): number | undefined {
 /**
  * Returns the user-facing message for an error, preferring the QQQ backend's
  * `userFacingError` or `error` response body over the generic transport message
- * (for example "Request failed with status code 400").
+ * (for example "Request failed with status code 400"). A bad request that carries no such text
+ * but names fields (`fieldErrors`) reads as what it says about them.
  *
  * @param error - The unknown error thrown by an API call.
  * @param fallback - Message used when no text can be extracted.
@@ -66,6 +67,8 @@ export function getErrorMessage(error: unknown, fallback = 'An unexpected error 
       if (typeof text === 'string' && text.trim()) return text
     }
   }
+  const named = serverFieldErrors(error)
+  if (named.length > 0) return fieldErrorSentence(named)
   if (error instanceof Error && error.message) return error.message
   if (typeof error === 'string' && error) return error
   return fallback
@@ -127,6 +130,18 @@ export function serverFieldErrors(error: unknown): ServerFieldError[] {
 }
 
 /**
+ * What a refusal's field errors say, as text: each message once, in the server's order, each
+ * ending as a sentence.
+ *
+ * @param named - The field errors of a refused request.
+ * @returns The messages joined, for example `Status cannot be changed. SKU is already taken.`
+ */
+export function fieldErrorSentence(named: readonly ServerFieldError[]): string {
+  const messages = [...new Set(named.map(({ message }) => message.trim()))]
+  return messages.map((message) => (/[.!?]$/u.test(message) ? message : `${message}.`)).join(' ')
+}
+
+/**
  * Whether a refusal says more than its `fieldErrors` do. The message of a refused record write
  * joins every reason (`Error updating Order: Status cannot be changed. and Missing value in
  * required field: Name`), while `fieldErrors` holds only the reasons tied to one field; a reason
@@ -139,7 +154,7 @@ export function serverFieldErrors(error: unknown): ServerFieldError[] {
  */
 export function uncoveredByFieldErrors(whole: string, named: readonly ServerFieldError[]): boolean {
   let rest = whole
-  for (const { message } of named) rest = rest.split(message).join(' ')
+  for (const { message } of named) rest = rest.split(message.trim()).join(' ')
   rest = rest.replace(/^\s*Error \w+ing [^:]*:/u, ' ').replace(/\band\b/giu, ' ')
   return /[\p{L}\p{N}]/u.test(rest)
 }

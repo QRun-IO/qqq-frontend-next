@@ -30,11 +30,13 @@ import { Pencil, Plus, Trash2, X } from 'lucide-react'
 import type { QFieldMetaData, QRecord, QTableMetaData, QWidgetMetaData } from '@/types'
 import { fetchTablePossibleValues } from '@/lib/api/possible-values'
 import { useTableMetaData } from '@/lib/hooks/use-metadata'
+import { associationChildFields } from '@/lib/utils/association-utils'
 import { cn } from '@/lib/utils/cn'
+import { createRefusal } from '@/lib/utils/record-write-values'
 import { formValueFromRecordValue, wireValuesFromForm } from '@/lib/utils/zod-from-metadata'
 
 import { FieldValue } from '@/components/records/FieldValue'
-import { childColumns } from '@/components/widgets/ChildRecordListWidget'
+import { childColumns, newChildDefaults } from '@/components/widgets/ChildRecordListWidget'
 import type { ChildRecordListPayload } from '@/components/widgets/ChildRecordListWidget'
 import { asList, isPlainObject } from '@/components/widgets/widget-types'
 import type { WidgetFormContext } from '@/components/widgets/widget-types'
@@ -51,6 +53,8 @@ interface ChildDialog {
   rowIndex: number | null
   defaultValues: Record<string, unknown>
   disabledFields: string[]
+  /** Fields of the row the server sets or already holds: nothing has to carry them. */
+  serverHeld: string[]
 }
 
 /** Props for {@link ChildRecordListEditor}. */
@@ -123,6 +127,10 @@ export function ChildRecordListEditor({ widgetMetaData, data, formContext }: Chi
   }, [data])
 
   const { setAssociation } = formContext
+  const presetValues = isPlainObject(data.defaultValuesForNewChildRecords) ? data.defaultValuesForNewChildRecords : {}
+  // The fields that join a row to its parent: the server sets them for a row saved with its
+  // parent, so a new row need not carry them and they may be fields that are not editable.
+  const joinFields = [...new Set([...Object.keys(presetValues), ...associationChildFields(formContext.tableMetaData, associationName)])]
   /**
    * Replaces the rows and hands them to the form as the association's records. The rows keep
    * every value the widget returned, for the grid and the child dialog to show; the parent form
@@ -132,14 +140,13 @@ export function ChildRecordListEditor({ widgetMetaData, data, formContext }: Chi
   const commit = (next: ChildRow[]) => {
     changed.current = true
     setRows(next)
-    setAssociation(associationName, next.map((row) => row.values), childTable ?? { fields: payloadTable?.fields ?? {}, primaryKeyField: payloadTable?.primaryKeyField })
+    setAssociation(associationName, next.map((row) => row.values), { ...(childTable ?? { fields: payloadTable?.fields ?? {}, primaryKeyField: payloadTable?.primaryKeyField }), joinFields })
   }
 
   if (!payloadTable || typeof payloadTable.name !== 'string') {
     return <p role="alert" className="text-sm text-destructive">The child record list data is not in the expected format.</p>
   }
   const tableLabel = childTable?.label ?? payloadTable.label ?? payloadTable.name
-  const presetValues = isPlainObject(data.defaultValuesForNewChildRecords) ? data.defaultValuesForNewChildRecords : {}
   const disabledFields = (asList<string>(data.disabledFieldsForNewChildRecords) ?? []).length > 0
     ? asList<string>(data.disabledFieldsForNewChildRecords) ?? []
     : Object.keys(presetValues)
@@ -147,16 +154,16 @@ export function ChildRecordListEditor({ widgetMetaData, data, formContext }: Chi
   const columns = childColumns(childTable ?? payloadTable, asList<string>(data.omitFieldNames) ?? [], asList<string>(data.onlyIncludeFieldNames) ?? [])
     .filter((field) => !(field.name in presetValues))
   const locked = Boolean(formContext.disabled)
+  // Anything else a new row starts with (a value copied from the parent) has to be stored with
+  // it. Where the child table marks such a field not editable the row cannot be added: the
+  // button is not offered and the reason stands beside it.
+  const addDefaults = newChildDefaults(data, formContext.values)
+  const addRefusal = childTable ? createRefusal(childTable, addDefaults, { serverSets: joinFields }) : null
 
   /** Opens the dialog for a new child, with the widget's defaults and the parent fields' values. */
   const openAdd = () => {
-    const defaults: Record<string, unknown> = { ...presetValues }
-    if (isPlainObject(data.defaultValuesForNewChildRecordsFromParentFields)) {
-      for (const [childField, parentField] of Object.entries(data.defaultValuesForNewChildRecordsFromParentFields)) {
-        defaults[childField] = formContext.values[String(parentField)]
-      }
-    }
-    setDialog({ rowIndex: null, defaultValues: defaults, disabledFields })
+    if (addRefusal) return
+    setDialog({ rowIndex: null, defaultValues: addDefaults, disabledFields, serverHeld: joinFields })
   }
 
   /**
@@ -171,7 +178,8 @@ export function ChildRecordListEditor({ widgetMetaData, data, formContext }: Chi
         return [name, field && value !== null && value !== undefined ? formValueFromRecordValue(field, value) : value]
       }))
       : { ...values }
-    setDialog({ rowIndex, defaultValues: defaults, disabledFields })
+    // every value the row came with is the server's to keep: the row is saved by its key
+    setDialog({ rowIndex, defaultValues: defaults, disabledFields, serverHeld: Object.keys(values) })
   }
 
   /**
@@ -198,12 +206,16 @@ export function ChildRecordListEditor({ widgetMetaData, data, formContext }: Chi
   return (
     <div className="space-y-2" data-qqq-id={`child-record-editor-${widgetName}`}>
       {data.canAddChildRecord !== false && (
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          {addRefusal && (
+            <p id={`child-record-add-refused-${widgetName}`} className="text-sm text-muted-foreground" data-qqq-id={`child-record-add-refused-${widgetName}`}>{addRefusal}</p>
+          )}
           <button
             ref={addButtonRef}
             type="button"
             onClick={openAdd}
-            disabled={locked || !childTable}
+            disabled={locked || !childTable || Boolean(addRefusal)}
+            aria-describedby={addRefusal ? `child-record-add-refused-${widgetName}` : undefined}
             data-qqq-id={`child-record-add-${widgetName}`}
             className={cn(
               'inline-flex min-h-9 items-center gap-1.5 rounded-md border border-input px-3 text-sm font-medium text-foreground',
@@ -311,6 +323,7 @@ export function ChildRecordListEditor({ widgetMetaData, data, formContext }: Chi
                   saveButtonLabel="OK"
                   defaultValues={dialog.defaultValues}
                   disabledFieldNames={dialog.disabledFields}
+                  serverHeldFieldNames={dialog.serverHeld}
                   onSubmitValues={(values) => { void submitChild(values) }}
                   onCancel={() => setDialog(null)}
                 />

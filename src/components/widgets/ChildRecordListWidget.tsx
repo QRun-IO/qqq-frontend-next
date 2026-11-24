@@ -42,6 +42,7 @@ import { canInsertRecords } from '@/lib/auth/permissions'
 import { useMetaData } from '@/lib/hooks/use-metadata'
 import { useContainerWidth } from '@/lib/hooks/use-container-width'
 import { cn } from '@/lib/utils/cn'
+import { createRefusal } from '@/lib/utils/record-write-values'
 import { columnKind, pickCompactColumns } from '@/lib/utils/compact-columns'
 import { hasFilePreview, joinedPreviewField } from '@/lib/utils/file-preview'
 import { FilePreviewGallery } from '@/components/preview/FilePreviewGallery'
@@ -67,6 +68,10 @@ interface ChildFieldMetaData {
   type?: string
   isHidden?: boolean
   isHeavy?: boolean
+  /** Whether a person may set the field (a new child cannot carry a value for one they may not). */
+  isEditable?: boolean
+  /** The field's own default, which the server applies. */
+  defaultValue?: QFieldMetaData['defaultValue']
   possibleValueSourceName?: string
   /** Declared maximum length (long text when there are no rows to measure). */
   maxLength?: number
@@ -152,14 +157,27 @@ export interface ChildRecordListPayload {
  * @returns The link.
  */
 export function addChildHref(data: ChildRecordListPayload, tableName: string, parent: Record<string, unknown> | undefined): string {
-  const defaults: Record<string, unknown> = { ...(isPlainObject(data.defaultValuesForNewChildRecords) ? data.defaultValuesForNewChildRecords : {}) }
-  if (parent && isPlainObject(data.defaultValuesForNewChildRecordsFromParentFields)) {
-    for (const [childField, parentField] of Object.entries(data.defaultValuesForNewChildRecordsFromParentFields)) defaults[childField] = parent[parentField]
-  }
+  const defaults = newChildDefaults(data, parent)
   const disabled = asList<string>(data.disabledFieldsForNewChildRecords) ?? []
   const locked = Object.fromEntries((disabled.length > 0 ? disabled : Object.keys(defaults)).map((name) => [name, 1]))
   const presets = `/defaultValues=${encodeURIComponent(JSON.stringify(defaults))}/disabledFields=${encodeURIComponent(JSON.stringify(locked))}`
   return parent ? `#/createChild=${encodeURIComponent(tableName)}${presets}` : `/app/${encodeURIComponent(tableName)}/create#${presets}`
+}
+
+/**
+ * The values a new child is created with: the parent's key on the join fields, and the values the
+ * widget copies from the hosting record.
+ *
+ * @param data - Widget payload.
+ * @param parent - Values of the hosting record (a record view's record, a form's live values).
+ * @returns Values by child field name.
+ */
+export function newChildDefaults(data: ChildRecordListPayload, parent: Record<string, unknown> | undefined): Record<string, unknown> {
+  const defaults: Record<string, unknown> = { ...(isPlainObject(data.defaultValuesForNewChildRecords) ? data.defaultValuesForNewChildRecords : {}) }
+  if (parent && isPlainObject(data.defaultValuesForNewChildRecordsFromParentFields)) {
+    for (const [childField, parentField] of Object.entries(data.defaultValuesForNewChildRecordsFromParentFields)) defaults[childField] = parent[String(parentField)]
+  }
+  return defaults
 }
 
 /**
@@ -441,6 +459,13 @@ export function ChildRecordListWidget({ widgetMetaData, data, recordContext, for
   // an insert from this person (its capability and permission, where the instance metadata tells).
   const childTable = allTables?.[table.name]
   const mayAddChild = data.canAddChildRecord === true && (childTable === undefined || canInsertRecords(childTable))
+  // The create form it opens is a record of its own, so the new child has to carry its parent's
+  // key and whatever else the widget copies from the parent. Where the child table marks one of
+  // those fields not editable the form would refuse: the link is not offered, and the reason
+  // stands in its place.
+  const addRefusal = mayAddChild
+    ? createRefusal({ label: tableLabel, fields: table.fields ?? {}, primaryKeyField }, newChildDefaults(data, recordContext?.record?.values))
+    : null
   const showToolbar = mayAddChild || widgetMetaData.showExportButton === true || relatedPickers.length > 0
 
   const columnToggle = hiddenCount > 0 || showAllColumns ? (
@@ -465,7 +490,10 @@ export function ChildRecordListWidget({ widgetMetaData, data, recordContext, for
           {relatedPickers.length > 0 && recordContext?.recordId && (
             <ChildListRelatedPickers pickers={relatedPickers} tableName={recordContext.tableName} primaryKey={recordContext.recordId} widgetName={widgetName} onChanged={onReload} />
           )}
-          {mayAddChild && (
+          {mayAddChild && addRefusal && (
+            <p className="text-sm text-muted-foreground" data-qqq-id={`child-record-add-refused-${widgetName}`}>{addRefusal}</p>
+          )}
+          {mayAddChild && !addRefusal && (
             // a plain anchor: the record view reacts to the hash change (Next's Link would not fire it)
             <a
               href={addChildHref(data, table.name, recordContext?.record?.values)}

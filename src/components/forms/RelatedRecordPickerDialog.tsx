@@ -41,7 +41,7 @@ import type { QFieldMetaData, QQueryFilter, QRecord, QRelatedRecordPicker, QTabl
 import { addRelatedPicker, prepareRelatedPicker, queryRelatedPicker, removeRelatedPicker } from '@/lib/api/related-record-picker'
 import { insertRecord } from '@/lib/api/tables'
 import { canInsertRecords } from '@/lib/auth/permissions'
-import { sendableValues } from '@/lib/utils/record-write-values'
+import { createRefusal, sendableValues } from '@/lib/utils/record-write-values'
 import { useMetaData, useTableMetaData } from '@/lib/hooks/use-metadata'
 import { useSavedViews } from '@/lib/hooks/use-saved-views'
 import { useQContext } from '@/lib/context/q-context'
@@ -597,6 +597,9 @@ function QuickCreatePanel({ table, onCreated, onCancel }: { table: QTableMetaDat
     setSaving(true)
     try {
       const cleaned = Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined && value !== ''))
+      // the decision every create asks: nothing is saved without a value it was given
+      const refusal = createRefusal(table, cleaned)
+      if (refusal) throw new Error(refusal)
       onCreated(await insertRecord(table.name, sendableValues(table, cleaned)))
     } catch (caught) {
       setError(getErrorMessage(caught))

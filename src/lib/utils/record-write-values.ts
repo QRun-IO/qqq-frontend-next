@@ -27,15 +27,22 @@
 import type { QFieldMetaData } from '@/types'
 import { isRestricted } from './secured-data'
 
-/** What the rule reads of a field (a widget's description of a child field may leave either out). */
-type WriteField = Partial<Pick<QFieldMetaData, 'isEditable' | 'accessTier'>>
+/** What the rule reads of a field (a widget's description of a child field may leave any of it out). */
+type WriteField = Partial<Pick<QFieldMetaData, 'isEditable' | 'accessTier' | 'label' | 'defaultValue'>>
 
 /** What the rule reads of a table: the server's field metadata and the name of its key. */
 export interface WriteTable {
+  /** The table's label, for a message that names it. */
+  label?: string
   /** The table's fields as the server describes them (not as a form adjuster changed them). */
   fields: Record<string, WriteField | undefined>
   /** The primary key field, kept only where {@link SendableOptions.keepPrimaryKey} asks. */
   primaryKeyField?: string
+  /**
+   * For the records of an association, the fields that join a record to the parent it is sent
+   * with, as far as the widget that manages them knows: the server sets those itself.
+   */
+  joinFields?: readonly string[]
 }
 
 declare const SENDABLE: unique symbol
@@ -88,6 +95,79 @@ export function sendableValues(table: WriteTable, values: Record<string, unknown
     if (options.keepPrimaryKey && name === table.primaryKeyField) return true
     return !isNotEditable(field)
   })) as SendableValues
+}
+
+/**
+ * Whether a value is no value: unset, or the empty text of an untouched input. The server takes
+ * such a value for a field that is not editable; it stores nothing for it.
+ *
+ * @param value - A form or record value.
+ * @returns `true` for undefined, null and empty text.
+ */
+export function isBlankValue(value: unknown): boolean {
+  return value === undefined || value === null || value === ''
+}
+
+/** Options of {@link unsavableFields} and {@link createRefusal}. */
+export interface CarriedOptions {
+  /**
+   * Fields the server sets itself for this record whatever is sent, so nothing has to carry them:
+   * the fields that join a child to the parent it is sent with.
+   */
+  serverSets?: readonly string[]
+}
+
+/**
+ * The fields for which a new record would have to carry a value that a person may not set: the
+ * table marks them not editable and the value is neither blank nor the field's own default (the
+ * two a server accepts for such a field). The primary key is never one of them: the server does
+ * not hold it to the rule, and a record opened with its key is created with it.
+ *
+ * @param table - The server's metadata of the table the record is created in.
+ * @param carried - The values the record is to be created with, by field name.
+ * @param options - See {@link CarriedOptions}.
+ * @returns The names of those fields, in the order of `carried`.
+ */
+export function unsavableFields(table: WriteTable, carried: Record<string, unknown>, options: CarriedOptions = {}): string[] {
+  return Object.keys(carried).filter((name) => {
+    const field = table.fields[name]
+    if (!isNotEditable(field) || name === table.primaryKeyField || options.serverSets?.includes(name)) return false
+    const value = carried[name]
+    return !isBlankValue(value) && String(value) !== String(field?.defaultValue ?? '')
+  })
+}
+
+/**
+ * Field labels as a subject and its verb: `Order is`, `Order and Client are`.
+ *
+ * @param table - The table the fields belong to.
+ * @param names - Field names.
+ * @returns The labels (the name where a field has none) and `is` or `are`.
+ */
+export function fieldsAre(table: WriteTable, names: readonly string[]): string {
+  const labels = names.map((name) => table.fields[name]?.label || name)
+  const list = labels.length <= 2 ? labels.join(' and ') : `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`
+  return `${list} ${labels.length === 1 ? 'is' : 'are'}`
+}
+
+/**
+ * The one decision every way of creating a record asks before it offers the create and again
+ * before it sends it: a link with `defaultValues`, "Add new" on a child list, "+ Add" on an
+ * association panel, a row added to a list edited inside its parent's form, quick create and
+ * copy. A create that would have to carry a value for a field that is not editable is refused
+ * with the reason; it is never sent without that value (the record would belong to nothing) and
+ * never with it (the server refuses it).
+ *
+ * @param table - The server's metadata of the table the record is created in, with its label.
+ * @param carried - The values the record is to be created with (presets, a parent's key, values
+ *   copied from a parent), by field name.
+ * @param options - See {@link CarriedOptions}.
+ * @returns Why the create is refused (`Order Line cannot be created from here: Order is not
+ *   editable.`), or `null` when it may go ahead.
+ */
+export function createRefusal(table: WriteTable, carried: Record<string, unknown>, options: CarriedOptions = {}): string | null {
+  const names = unsavableFields(table, carried, options)
+  return names.length === 0 ? null : `${table.label || 'This record'} cannot be created from here: ${fieldsAre(table, names)} not editable.`
 }
 
 /**

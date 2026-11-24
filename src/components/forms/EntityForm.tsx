@@ -21,7 +21,7 @@
 
 'use client'
 
-import { writableValues } from '@/lib/utils/secured-data'
+import { isRestricted, writableValues } from '@/lib/utils/secured-data'
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import type { FieldErrors, Resolver } from 'react-hook-form'
@@ -42,9 +42,10 @@ import {
   zodSchemaFromFields, zodSchemaFromTableMetadata, defaultValuesFromRecord, defaultValuesForCopy, defaultValuesForCreate, zodFieldFromMetadata,
   validateCopyPasswords, wireValuesFromForm, formValueFromRecordValue, metadataDefaultValue,
 } from '@/lib/utils/zod-from-metadata'
-import { isNotEditable, sendableValues } from '@/lib/utils/record-write-values'
+import { createRefusal, fieldsAre, isBlankValue, isNotEditable, sendableValues, unsavableFields } from '@/lib/utils/record-write-values'
 import type { SendableRecordInput, WriteTable } from '@/lib/utils/record-write-values'
 import { applyAdjustedDefinitions, fieldFormAdjusters, hasTableOnLoadAdjuster, tableFieldRules } from '@/lib/utils/form-adjuster-utils'
+import { associationChildFields } from '@/lib/utils/association-utils'
 import { cn } from '@/lib/utils/cn'
 import { getErrorMessage, recordWriteMessages, serverFieldErrors, uncoveredByFieldErrors } from '@/lib/utils/error-utils'
 import { badInputMessage, mapServerErrors } from '@/lib/utils/field-validation'
@@ -131,6 +132,13 @@ export interface EntityFormProps {
   /** Fields shown disabled with their default value (Material link `disabledFields`). */
   disabledFieldNames?: string[]
 
+  /**
+   * Fields of `defaultValues` whose values the server sets itself or already holds, so the form
+   * shows them and nothing has to carry them: the fields that join a child row to the parent it
+   * is saved with, and the stored values of a child row edited inside its parent's form.
+   */
+  serverHeldFieldNames?: string[]
+
   /** Restricts the form to only these fields; when omitted all editable non-hidden fields are shown. */
   fieldNamesToInclude?: string[]
 
@@ -148,10 +156,17 @@ export interface EntityFormProps {
   className?: string
 }
 
+/** What put a value in the form for a field a person may not set, when the form itself did. */
+type FormSource = 'adjuster' | 'rule' | 'widget'
+
 /** What the form starts from: values, field and section definitions, labels and lock state. */
 interface PreparedForm {
   table: QTableMetaData
   values: Record<string, unknown>
+  /** On an edit, the stored values of the fields a person may not set, as the form would hold them. */
+  startValues: Record<string, unknown>
+  /** The fields an on-load adjuster set or cleared. */
+  formSet: Record<string, FormSource>
   error: string | null
   displayValues: Record<string, string>
   disabledMessage: string | null
@@ -188,9 +203,9 @@ export function EntityForm(props: EntityFormProps) {
       const computedDefaults: Record<string, unknown> = record
         ? (isCopy ? defaultValuesForCopy : defaultValuesFromRecord)(tableMetaData, record.values)
         : defaultValuesForCreate(tableMetaData)
-      return { values: { ...computedDefaults, ...propDefaultValues }, error: null }
+      return { values: { ...computedDefaults, ...propDefaultValues }, start: record && !isCopy ? storedHeldValues(tableMetaData, record.values) : NO_VALUES, error: null }
     } catch (error) {
-      return { values: {}, error: error instanceof Error ? error.message : 'Source values are unavailable.' }
+      return { values: {}, start: NO_VALUES, error: error instanceof Error ? error.message : 'Source values are unavailable.' }
     }
   }, [tableMetaData, record, propDefaultValues, isCopy])
 
@@ -207,7 +222,7 @@ export function EntityForm(props: EntityFormProps) {
   })
 
   const prepared = useMemo<PreparedForm | null>(() => {
-    const start: PreparedForm = { table: tableMetaData, values: base.values, error: base.error, displayValues: {}, disabledMessage: null }
+    const start: PreparedForm = { table: tableMetaData, values: base.values, startValues: base.start, formSet: NOTHING_SET, error: base.error, displayValues: {}, disabledMessage: null }
     if (!runsOnLoad) return start
     if (!adjusted.data) return null
     return prepareFromOnLoad(start, adjusted.data, isEdit)
@@ -254,7 +269,39 @@ function prepareFromOnLoad(start: PreparedForm, output: FormAdjusterOutput, isEd
   const disabledMessage = output.isFormDisabled
     ? (output.formDisabledMessage || (isEdit ? 'You are not allowed to edit this record.' : 'You are not allowed to create a new record.'))
     : null
-  return { table, values, error: start.error, displayValues: { ...(output.updatedFieldDisplayValues ?? {}) }, disabledMessage }
+  const formSet = Object.fromEntries([...Object.keys(output.updatedFieldValues ?? {}), ...(output.fieldsToClear ?? [])].map((name) => [name, 'adjuster' as const]))
+  return { table, values, startValues: start.startValues, formSet, error: start.error, displayValues: { ...(output.updatedFieldDisplayValues ?? {}) }, disabledMessage }
+}
+
+/** No field set by the form (one object, so a form without an on-load adjuster keeps its state). */
+const NOTHING_SET: Record<string, FormSource> = {}
+
+/** No stored values: a record that is being created. */
+const NO_VALUES: Record<string, unknown> = {}
+
+/**
+ * The stored values of the fields a person may not set, as the form would hold them: what a value
+ * the form is handed for such a field is compared with on an edit.
+ *
+ * @param table - The server's table metadata.
+ * @param recordValues - The stored record's values.
+ * @returns Form values by field name.
+ */
+function storedHeldValues(table: QTableMetaData, recordValues: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.values(table.fields).filter((field) => isNotEditable(field) && !isRestricted(field))
+    .map((field) => [field.name, formValueFromRecordValue(field, recordValues[field.name])]))
+}
+
+/**
+ * Whether two form values are the same value: both blank, or equal as the form holds them.
+ *
+ * @param left - A form value.
+ * @param right - Another.
+ * @returns `true` when nothing would change by putting one in place of the other.
+ */
+function sameFormValue(left: unknown, right: unknown): boolean {
+  if (isBlankValue(left) || isBlankValue(right)) return isBlankValue(left) && isBlankValue(right)
+  return String(left) === String(right) || JSON.stringify(left) === JSON.stringify(right)
 }
 
 /**
@@ -292,6 +339,7 @@ function EntityFormBody(props: EntityFormProps & { prepared: PreparedForm }) {
     defaultValues: propDefaultValues,
     fixedValues,
     disabledFieldNames,
+    serverHeldFieldNames,
     fieldNamesToInclude,
     possibleValueContext,
     widgets,
@@ -314,15 +362,15 @@ function EntityFormBody(props: EntityFormProps & { prepared: PreparedForm }) {
     return editors
   }, [viewers])
   const mergedDefaults = prepared.values
-  // A create that exists to link the new record to another one (an "Add" under a parent) cannot
-  // do that through a field the table marks not editable: nothing is sent for such a field, and
-  // a record saved without its link would be an orphan. The form says so and saves nothing.
-  const unlinkable = isEdit ? [] : Object.keys(fixedValues ?? {})
-    .filter((name) => name !== tableMetaData.primaryKeyField && isNotEditable(tableMetaData.fields[name]))
-    .map((name) => tableMetaData.fields[name].label)
-  const defaultsError = prepared.error ?? (unlinkable.length > 0
-    ? `${tableMetaData.label} cannot be created from here: ${unlinkable.join(', ')} ${unlinkable.length === 1 ? 'is' : 'are'} not editable.`
-    : null)
+  // What a new record is opened with (a link's presets, a parent's key, values copied from a
+  // parent) has to be stored with it. A value for a field the table marks not editable cannot be:
+  // nothing is sent for such a field, and the record saved without it would belong to nothing.
+  // One decision, the same one the places that offer the create ask: the form says why and saves
+  // nothing, however it was opened.
+  const carried = useMemo(() => (isEdit ? {} : { ...propDefaultValues, ...fixedValues }), [isEdit, propDefaultValues, fixedValues])
+  const refusedPresets = useMemo(() => unsavableFields(tableMetaData, carried, { serverSets: serverHeldFieldNames }), [tableMetaData, carried, serverHeldFieldNames])
+  const createRefused = createRefusal(tableMetaData, carried, { serverSets: serverHeldFieldNames })
+  const defaultsError = prepared.error ?? createRefused
 
   // Field and section definitions, which form adjusters may replace while the user edits.
   const [formTable, setFormTable] = useState<QTableMetaData>(prepared.table)
@@ -349,6 +397,16 @@ function EntityFormBody(props: EntityFormProps & { prepared: PreparedForm }) {
     setFormTable(prepared.table)
     setDisplayOverrides(prepared.displayValues)
   }, [prepared])
+
+  // The values the form's fields started from, as of the last time the form was filled (a
+  // realtime refetch of the record does not refill it), and the fields the form itself has set
+  // since: a form adjuster, a field rule or a widget.
+  const [startValues, setStartValues] = useState(prepared.startValues)
+  const [formSet, setFormSet] = useState(prepared.formSet)
+  const markFormSet = useCallback((names: readonly string[], source: FormSource) => {
+    const held = names.filter((name) => isNotEditable(tableMetaData.fields[name]))
+    if (held.length > 0) setFormSet((current) => ({ ...current, ...Object.fromEntries(held.map((name) => [name, source])) }))
+  }, [tableMetaData])
 
   // Unsaved changes dialog state
   const [showUnsavedDialog, setShowUnsavedDialog] = useState(false)
@@ -418,22 +476,36 @@ function EntityFormBody(props: EntityFormProps & { prepared: PreparedForm }) {
     readOnlyNames.forEach((name, index) => {
       if (formTable.fields[name].isHidden) return
       const held = fixedValues?.[name] ?? readOnlyHeld[index]
-      const value = isBlank(held) ? metadataDefaultValue(formTable.fields[name]) : held
-      if (!isBlank(value)) shown[name] = value
+      const value = isBlankValue(held) ? metadataDefaultValue(formTable.fields[name]) : held
+      if (!isBlankValue(value)) shown[name] = value
     })
     return shown
   }, [readOnlyNames, readOnlyHeld, fixedValues, formTable])
-  // The values the form was opened with, or was handed since, for fields the table marks not
-  // editable: the server would have to be sent them to keep them, and it is not. The form says so
-  // before the save rather than leaving the person to find out after it, for a hidden field too.
-  // The field's own default needs no saying (the server applies it), nor does a child row handed
-  // back to its parent's form, which this form does not save.
-  const unsavedPresets = onSubmitValues ? [] : readOnlyNames.filter((name, index) => {
-    const field = tableMetaData.fields[name]
-    const held = readOnlyHeld[index]
-    return isNotEditable(field) && !isBlank(held) && !(fixedValues && name in fixedValues)
-      && String(held) !== String(metadataDefaultValue(field) ?? '')
-  }).map((name) => tableMetaData.fields[name].label)
+  // A value the form holds for a field the table marks not editable is not sent, so it is not
+  // saved. That is never left unsaid, on a create, an edit, a copy or a child row handed back to
+  // its parent's form, for a hidden field too. What the form compares with: the stored value on
+  // an edit (the form holds nothing for such a field until something puts a value there); the
+  // value a child row was handed with, for a field the server holds; otherwise nothing or the
+  // field's own default, which the server applies.
+  // - A value a form adjuster, a field rule or a widget put there was put there to be stored:
+  //   the save is refused, with the field named, rather than reported as a success without it.
+  // - Any other value (one the form was handed on an edit, say) is named in a line above the
+  //   fields and the rest is saved.
+  const heldNames = useMemo(() => Object.keys(tableMetaData.fields).filter((name) =>
+    isNotEditable(tableMetaData.fields[name]) && name !== tableMetaData.primaryKeyField && !isRestricted(tableMetaData.fields[name])), [tableMetaData])
+  const heldValues = useWatch({ control, name: heldNames })
+  const notSaved = heldNames.filter((name, index) => {
+    const held = heldValues[index]
+    if (refusedPresets.includes(name)) return false
+    if (isEdit) return held !== undefined && !sameFormValue(held, startValues[name])
+    if (serverHeldFieldNames?.includes(name)) return !sameFormValue(held, propDefaultValues?.[name])
+    return unsavableFields(tableMetaData, { [name]: held }).length > 0
+  })
+  const formChanged = notSaved.filter((name) => formSet[name] !== undefined)
+  const heldUnsaved = notSaved.filter((name) => formSet[name] === undefined)
+  const changeRefusal = formChanged.length > 0
+    ? `${tableMetaData.label} cannot be saved: ${fieldsAre(tableMetaData, formChanged)} not editable, and this form changed ${formChanged.length === 1 ? 'it' : 'them'}.`
+    : null
   // After a failed save the summary shows only when some invalid fields are out of sight.
   const [summaryOpen, setSummaryOpen] = useState(false)
   // Fields to move to once the form is unlocked again (its inputs are disabled while a save runs).
@@ -512,8 +584,10 @@ function EntityFormBody(props: EntityFormProps & { prepared: PreparedForm }) {
       loadedIdentity.current = identity
       expectedVersion.current = recordVersion(tableMetaData, record)
       reset(mergedDefaults)
+      setStartValues(prepared.startValues)
+      setFormSet(prepared.formSet)
     }
-  }, [record, mergedDefaults, reset, tableMetaData])
+  }, [record, mergedDefaults, reset, tableMetaData, prepared])
 
   const hasChanges = isDirty || Boolean(copyAssociations?.dirty) || Object.keys(associations).length > 0
 
@@ -559,6 +633,7 @@ function EntityFormBody(props: EntityFormProps & { prepared: PreparedForm }) {
       setFormTable((table) => applyAdjustedDefinitions(table, output, tableMetaData))
     }
     const table = applyAdjustedDefinitions(formTableRef.current, output, tableMetaData)
+    markFormSet([...Object.keys(output.updatedFieldValues ?? {}), ...(output.fieldsToClear ?? [])], 'adjuster')
     for (const [name, value] of Object.entries(output.updatedFieldValues ?? {})) {
       const field = table.fields[name]
       setValue(name, field ? formValueFromRecordValue(field, value) : value, { shouldDirty: true })
@@ -569,7 +644,7 @@ function EntityFormBody(props: EntityFormProps & { prepared: PreparedForm }) {
     for (const name of output.fieldsToClear ?? []) {
       setValue(name, clearedValue(table, name), { shouldDirty: true })
     }
-  }, [setValue, tableMetaData])
+  }, [setValue, tableMetaData, markFormSet])
 
   /**
    * Runs a field's adjuster for an event, keeping its fieldsToDisableWhileRunningAdjusters
@@ -628,6 +703,7 @@ function EntityFormBody(props: EntityFormProps & { prepared: PreparedForm }) {
       for (const rule of fieldRules) {
         if (rule.trigger !== 'ON_CHANGE' || rule.sourceField !== name) continue
         if (rule.action === 'CLEAR_TARGET_FIELD' && rule.targetField) {
+          markFormSet([rule.targetField], 'rule')
           setValue(rule.targetField, clearedValue(formTableRef.current, rule.targetField), { shouldDirty: true })
         } else if (rule.action === 'RELOAD_WIDGET' && rule.targetWidget) {
           const params: Record<string, string | number | boolean> = {}
@@ -645,7 +721,7 @@ function EntityFormBody(props: EntityFormProps & { prepared: PreparedForm }) {
       }
     })
     return () => subscription.unsubscribe()
-  }, [watch, fieldRules, setValue, runFieldAdjuster])
+  }, [watch, fieldRules, setValue, runFieldAdjuster, markFormSet])
 
   /**
    * Runs a navigation function only after confirming no unsaved changes exist.
@@ -707,7 +783,10 @@ function EntityFormBody(props: EntityFormProps & { prepared: PreparedForm }) {
    * The associations widgets changed, as the record write sends them: each child record with its
    * key (which names it) and without any field its own table marks not editable, whatever the
    * widget handed over. The child table is read from the server's metadata when this table
-   * declares the association; what the widget knows of it is used otherwise.
+   * declares the association; what the widget knows of it is used otherwise. A row without a key
+   * is a new record of the child table and is held to the decision every create is held to: the
+   * save is refused when the row would have to carry a value for a field that is not editable
+   * (the fields that join it to this record apart: the server sets those).
    * @returns Named child records, or undefined when no widget changed any.
    */
   async function widgetAssociations(): Promise<Record<string, SendableRecordInput[]> | undefined> {
@@ -719,8 +798,16 @@ function EntityFormBody(props: EntityFormProps & { prepared: PreparedForm }) {
       const child = childName === undefined ? undefined : await queryClient.fetchQuery({
         queryKey: queryKeys.tableMetadata(childName), queryFn: () => loadTableMetaData(childName), staleTime: 1000 * 60 * 30,
       }).catch(() => undefined)
-      const rule: WriteTable = { fields: { ...known?.fields, ...child?.fields }, primaryKeyField: child?.primaryKeyField ?? known?.primaryKeyField }
-      return [name, records.map((values) => ({ values: sendableValues(rule, values, { keepPrimaryKey: true }) }))] as const
+      const rule: WriteTable = { label: child?.label ?? known?.label ?? name, fields: { ...known?.fields, ...child?.fields }, primaryKeyField: child?.primaryKeyField ?? known?.primaryKeyField }
+      const serverSets = [...associationChildFields(tableMetaData, name), ...(known?.joinFields ?? [])]
+      for (const values of records) {
+        // a row without a key is a new record of the child table: the same decision as any create
+        const refusal = rule.primaryKeyField !== undefined && isBlankValue(values[rule.primaryKeyField]) ? createRefusal(rule, values, { serverSets }) : null
+        if (refusal) throw new Error(refusal)
+      }
+      // the server refuses a name the child table does not have: a row carries its own fields only
+      const own = (values: Record<string, unknown>) => (child ? Object.fromEntries(Object.entries(values).filter(([field]) => field in child.fields)) : values)
+      return [name, records.map((values) => ({ values: sendableValues(rule, own(values), { keepPrimaryKey: true }) }))] as const
     })))
   }
 
@@ -746,6 +833,9 @@ function EntityFormBody(props: EntityFormProps & { prepared: PreparedForm }) {
         relationshipValues[name] = zodFieldFromMetadata(field).parse(value)
       }
       const insertValues = { ...values, ...relationshipValues }
+      // the decision the form showed when it opened, asked again where the record is sent
+      const refusal = createRefusal(tableMetaData, { ...propDefaultValues, ...relationshipValues }, { serverSets: serverHeldFieldNames })
+      if (refusal) throw new Error(refusal)
       const key = tableMetaData.primaryKeyField
       if (isCopy && (insertValues[key] === '' || insertValues[key] == null)) {
         delete insertValues[key]
@@ -753,7 +843,8 @@ function EntityFormBody(props: EntityFormProps & { prepared: PreparedForm }) {
       if (isCopy) validateCopyPasswords(tableMetaData, insertValues, fieldNamesToInclude)
       if (copyAssociations?.error) throw new Error(copyAssociations.error)
       const associationGroups = copyAssociations ? copyAssociations.getRecords(insertValues) : await widgetAssociations()
-      const saved = validateSavedRecord(await insertRecord(tableMetaData.name, sent(insertValues, key in relationshipValues), associationGroups))
+      // a record opened with its key (a link, or a parent whose key it shares) is created with it
+      const saved = validateSavedRecord(await insertRecord(tableMetaData.name, sent(insertValues, !isCopy && !isBlankValue(insertValues[key])), associationGroups))
       copyAssociations?.validateResult?.(saved)
       return saved
     },
@@ -880,7 +971,7 @@ function EntityFormBody(props: EntityFormProps & { prepared: PreparedForm }) {
   function onFormSubmit(event: React.FormEvent<HTMLFormElement>) {
     // A form in a dialog over another form (a child record) must not submit its parent too.
     event.stopPropagation()
-    if (defaultsError || copyAssociations?.error || formDisabledMessage) {
+    if (defaultsError || changeRefusal || copyAssociations?.error || formDisabledMessage) {
       event.preventDefault()
       return
     }
@@ -946,11 +1037,12 @@ function EntityFormBody(props: EntityFormProps & { prepared: PreparedForm }) {
     setAssociations((current) => ({ ...current, [name]: { records, table } }))
   }, [])
   const setFormValues = useCallback((values: Record<string, unknown>) => {
+    markFormSet(Object.keys(values), 'widget')
     // Widgets clear fields with null; keep the same form representation as field adjusters.
     for (const [name, value] of Object.entries(values)) {
       setValue(name, value === null ? clearedValue(formTableRef.current, name) : value, { shouldDirty: true })
     }
-  }, [setValue])
+  }, [setValue, markFormSet])
   const registerValidator = useCallback((key: string, validate: (() => string[]) | null) => {
     if (validate) validatorsRef.current.set(key, validate)
     else validatorsRef.current.delete(key)
@@ -1005,7 +1097,7 @@ function EntityFormBody(props: EntityFormProps & { prepared: PreparedForm }) {
     [disabledFieldNames, adjustingFields]
   )
 
-  const saveDisabled = formLocked || Boolean(copyAssociations?.error) || (!hasChanges && isEdit)
+  const saveDisabled = formLocked || Boolean(changeRefusal) || Boolean(copyAssociations?.error) || (!hasChanges && isEdit)
   const saveButton = (
     <button
       type="submit"
@@ -1064,6 +1156,8 @@ function EntityFormBody(props: EntityFormProps & { prepared: PreparedForm }) {
           onReload={(current) => {
             expectedVersion.current = recordVersion(tableMetaData, current)
             reset(defaultValuesFromRecord(tableMetaData, current.values))
+            setStartValues(storedHeldValues(tableMetaData, current.values))
+            setFormSet(NOTHING_SET)
             updateMutation.reset()
           }}
         />
@@ -1093,13 +1187,14 @@ function EntityFormBody(props: EntityFormProps & { prepared: PreparedForm }) {
       )}
 
       {/* Mutation error alert */}
-      {(defaultsError || copyAssociations?.error || mutationError) && (
+      {(defaultsError || changeRefusal || copyAssociations?.error || mutationError) && (
         <div
           role="alert"
           className="rounded-md border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+          data-qqq-id={!prepared.error && (createRefused || changeRefusal) ? `entity-form-refused-${tableMetaData.name}` : undefined}
         >
           <strong>Error: </strong>
-          {defaultsError || copyAssociations?.error || mutationError || 'An error occurred while saving.'}
+          {defaultsError || changeRefusal || copyAssociations?.error || mutationError || 'An error occurred while saving.'}
         </div>
       )}
       {mutationWarning && (
@@ -1121,9 +1216,9 @@ function EntityFormBody(props: EntityFormProps & { prepared: PreparedForm }) {
         </div>
       )}
 
-      {unsavedPresets.length > 0 && !defaultsError && (
+      {heldUnsaved.length > 0 && !defaultsError && (
         <p role="status" className="rounded-md border border-border bg-muted px-4 py-3 text-sm text-foreground" data-qqq-id={`entity-form-not-saved-${tableMetaData.name}`}>
-          {`${unsavedPresets.join(', ')} ${unsavedPresets.length === 1 ? 'is' : 'are'} not editable: the value this form was opened with is not saved with the record.`}
+          {`${fieldsAre(tableMetaData, heldUnsaved)} not editable: the value this form holds for ${heldUnsaved.length === 1 ? 'it' : 'them'} is not saved with the record.`}
         </p>
       )}
 
@@ -1225,16 +1320,6 @@ function EntityFormBody(props: EntityFormProps & { prepared: PreparedForm }) {
       />
     </>
   )
-}
-
-/**
- * Whether a form value is no value: unset, or the empty text of an untouched input.
- *
- * @param value - A form value.
- * @returns `true` for undefined, null and empty text.
- */
-function isBlank(value: unknown): boolean {
-  return value === undefined || value === null || value === ''
 }
 
 /**

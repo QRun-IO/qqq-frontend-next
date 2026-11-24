@@ -17,7 +17,8 @@
 /** @file Bounded, exact named association drafts for a single recursive insert. */
 
 import type { QRecord, QTableMetaData } from '@/types'
-import { sendableValues } from './record-write-values'
+import { adornmentString } from './adornment-utils'
+import { createRefusal, isNotEditable, sendableValues } from './record-write-values'
 import type { SendableRecordInput } from './record-write-values'
 import { defaultValuesForCopy, zodSchemaFromTableMetadata, validateCopyPasswords } from './zod-from-metadata'
 
@@ -87,6 +88,21 @@ export function prepareCopyTree(table: QTableMetaData, source: QRecord, tables: 
     }
     const defaults = defaultValuesForCopy(active, record.values)
     const values = Object.fromEntries(fields.map(name => [name, Array.isArray(defaults[name]) ? [...defaults[name] as unknown[]] : defaults[name]]))
+    // A child's file goes to the server as its bytes alone: the field that holds its name has to
+    // be sent beside it. Where the table marks that field not editable it cannot be, and a file
+    // is not copied without its name: the full copy is refused, with the reason. (The record
+    // being copied is sent as a form, where the server names the file itself.)
+    if (path.length > 0) {
+      for (const name of fields) {
+        if (active.fields[name].type !== 'BLOB' || !(values[name] instanceof File)) continue
+        const companion = adornmentString(active.fields[name], 'FILE_DOWNLOAD', 'fileNameField')
+        if (!companion || assigned.includes(companion) || companion === active.primaryKeyField || fields.includes(companion)) continue
+        const nameField = active.fields[companion]
+        if (!nameField || !Object.prototype.hasOwnProperty.call(record.values, companion)) throw new Error('Full copy file metadata is unavailable.')
+        if (isNotEditable(nameField)) throw new Error(`Full copy cannot copy the file of ${active.label}: ${nameField.label} is not editable, so the copy would have no file name. Choose Base copy to copy this record only.`)
+        throw new Error('Full copy file metadata is unavailable.')
+      }
+    }
     const groups: Record<string, CopyNode[]> = Object.create(null)
     const associations = active.associations ?? []
     const declared = new Set(associations.map(association => association.name))
@@ -149,15 +165,20 @@ export function copyTreePayload(root: CopyNode, edits: Record<string, Record<str
       const association = node.table.associations!.find(item => item.name === name)!
       const forward = association.join.leftTable === node.table.name && association.join.rightTable === child.table.name
       const prospective = { ...values }
+      const joined: string[] = []
       for (const pair of association.join.joinOns) {
         const parentField = forward ? pair.leftField : pair.rightField
         const childField = forward ? pair.rightField : pair.leftField
+        joined.push(childField)
         const value = parentValues[parentField]
         if (parentField === node.table.primaryKeyField && (value === '' || value == null)) prospective[childField] = pendingKey
         else if (value == null || value === '') throw new Error(`Full copy relationship value ${node.table.fields[parentField].label} is required.`)
         else prospective[childField] = value
       }
       const nested = groups(child, prospective)
+      // a copied child is a new record: the decision every create is held to (the join fields are the server's)
+      const refusal = createRefusal(child.table, values, { serverSets: joined })
+      if (refusal) throw new Error(refusal)
       return { values: sendableValues(child.table, values), ...(Object.keys(nested).length ? { associatedRecords: nested } : {}) }
     })]))
   }

@@ -669,7 +669,9 @@ function currentFile(field: QFieldMetaData, record: QRecord | undefined): { name
  * submitted. It takes no place in the tab order and nothing in it is disabled; a screen reader
  * reads it as a term and its value. A message the server sends about the field (a refused save)
  * is shown under the value and announced, and the value can then take focus from the form's
- * "go to the first problem" step, though still not from the Tab key.
+ * "go to the first problem" step, though still not from the Tab key. While it can take focus it
+ * is named by its label and its value, so a screen reader that lands on it says which field it
+ * is before it reads the message.
  *
  * @param props - Component properties.
  * @param props.field - Field metadata.
@@ -695,12 +697,13 @@ function ReadOnlyFormField({ field, fieldId, record, value, displayValue, error,
     <div className="flex flex-col gap-1">
       <dl className="flex flex-col gap-1" aria-describedby={helpDescribedBy}>
         <dt id={`${fieldId}-label`} className="flex items-center text-sm font-medium text-muted-foreground" data-qqq-id={`field-label-${field.name}`}>
-          <span>{field.label}</span>
+          <span id={`${fieldId}-label-text`}>{field.label}</span>
           {labelExtra}
         </dt>
         <dd
           id={fieldId}
           tabIndex={error ? -1 : undefined}
+          aria-labelledby={error ? `${fieldId}-label-text ${fieldId}` : undefined}
           aria-describedby={error ? `${fieldId}-error` : undefined}
           className="min-h-5 whitespace-pre-wrap break-words rounded-sm text-sm text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           data-qqq-id={field.name}

@@ -17,7 +17,7 @@
 import { describe, expect, it } from 'vitest'
 import type { QAssociation } from '@/types'
 import { qInstance } from '@/mocks/fixtures/q-instance'
-import { associationWidgetBinding, resolveAssociationValues } from './association-utils'
+import { associationChildFields, associationWidgetBinding, resolveAssociationValues } from './association-utils'
 
 function fixture() {
   const parent = structuredClone(qInstance.tables.person)
@@ -67,6 +67,16 @@ describe('Exact association values', () => {
     expect(resolve()).toHaveProperty('error')
     f.association.join.leftTable = 'other'
     expect(resolve()).toHaveProperty('error')
+  })
+
+  it('names the child fields a join fills from the parent, in either direction, and none for an association the parent does not declare', () => {
+    const f = fixture()
+    expect(associationChildFields({ ...f.parent, associations: [f.association] }, 'scheduled / reviews')).toEqual(['owner', 'region'])
+    const reverse: QAssociation = { ...f.association, join: { ...f.association.join, leftTable: 'pet', rightTable: 'person', type: 'MANY_TO_ONE', joinOns: [{ leftField: 'owner', rightField: 'id' }] } }
+    expect(associationChildFields({ ...f.parent, associations: [reverse] }, 'scheduled / reviews')).toEqual(['owner'])
+    expect(associationChildFields({ ...f.parent, associations: [f.association] }, 'another')).toEqual([])
+    expect(associationChildFields(f.parent, 'scheduled / reviews')).toEqual([])
+    expect(associationChildFields(undefined, 'scheduled / reviews')).toEqual([])
   })
 
   it('uses only known explicit widget names, preserving arbitrary group strings', () => {

@@ -37,7 +37,7 @@ import { RowBuilderRowForm } from './RowBuilderRowForm'
 import type { RowDragHandlers, RowFormHandle, RowScope } from './RowBuilderRowForm'
 import { RowBuilderTable } from './RowBuilderTable'
 import {
-  newRow, outputRows, rowErrorMessages, rowErrors, rowFormValues, seedRows, wireValueFromForm,
+  associationRows, newRow, outputRows, rowErrorMessages, rowErrors, rowFormValues, seedRows, wireValueFromForm,
 } from './row-builder-model'
 import type { BuilderRow, RowBuilderConfig, RowBuilderRecord } from './row-builder-model'
 import type { WidgetFormContext } from './widget-types'
@@ -135,8 +135,9 @@ export function RowBuilderEditor({
   const emit = useCallback((next: BuilderRow[]) => {
     const context = formContextRef.current
     if (config.associationName && context.screen !== 'processStep') {
-      // the row fields as the widget describes them: the form leaves out of each row what is not editable
-      context.setAssociation(config.associationName, outputRows(next, fields, config, false), { fields: Object.fromEntries(fields.map((field) => [field.name, field])) })
+      // The rows whole, each with its key, and the row fields as the widget describes them: the
+      // form sends a stored row as that row, and leaves out of each row what is not editable.
+      context.setAssociation(config.associationName, associationRows(next, config), { fields: Object.fromEntries(fields.map((field) => [field.name, field])) })
     } else {
       context.setValues({ [config.outputFieldName]: JSON.stringify(outputRows(next, fields, config, true)) })
     }

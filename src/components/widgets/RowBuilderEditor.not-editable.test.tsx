@@ -15,8 +15,9 @@
  */
 
 // A row builder bound to an association: a row field that is not editable is text in the row, and
-// the rows go to the host form with what the widget knows of their fields, so that the form
-// leaves such a field out of what it sends.
+// the rows go to the host form whole (each with its key and every value it was loaded with) and
+// with what the widget knows of their fields, so that the form sends a stored row as that row
+// and leaves out of it what is not editable.
 
 import React from 'react'
 import { fireEvent, render } from '@testing-library/react'
@@ -48,7 +49,7 @@ it('shows a row field that is not editable as text, and hands the form the rows 
     widgetMetaData={widgetMetaData}
     config={readRowBuilderConfig({ associationName: 'orderLines', isEditable: true })}
     fields={fields}
-    initialRecords={[{ values: { sku: 'A-1', state: 'PICKED', kind: 'A' } }]}
+    initialRecords={[{ values: { id: 11, orderId: 7, sku: 'A-1', state: 'PICKED', kind: 'A', _qRowIndex: 0 } }]}
     modalTitle="Lines"
     formContext={formContext}
   />)
@@ -62,7 +63,31 @@ it('shows a row field that is not editable as text, and hands the form the rows 
   expect(setAssociation).toHaveBeenCalled()
   const [name, rows, table] = setAssociation.mock.calls.at(-1)!
   expect(name).toBe('orderLines')
-  expect(rows[0]).toMatchObject({ sku: 'A-1', state: 'PICKED', kind: 'A' })
-  // what the form does with them: the fields the widget marks not editable are not sent
-  expect(sendableValues(table as WriteTable, rows[0], { keepPrimaryKey: true })).toEqual({ sku: 'A-1' })
+  // the stored row whole, with its key, and without the row index the widget keeps for itself
+  expect(rows[0]).toEqual({ id: 11, orderId: 7, sku: 'A-1', state: 'PICKED', kind: 'A' })
+  // what the form does with it, told the child table's key: the row goes by its key, without what is not editable
+  expect(sendableValues({ ...(table as WriteTable), primaryKeyField: 'id', fields: { ...(table as WriteTable).fields, id: { isEditable: false }, orderId: { isEditable: false } } }, rows[0], { keepPrimaryKey: true }))
+    .toEqual({ id: 11, sku: 'A-1' })
+  // and from the widget's knowledge alone: a name the widget does not describe passes, so the key is kept
+  expect(sendableValues(table as WriteTable, rows[0], { keepPrimaryKey: true })).toEqual({ id: 11, orderId: 7, sku: 'A-1' })
+})
+
+it('keeps every stored row\'s key when the list changes, and writes each row\'s position when rows may be reordered', () => {
+  const setAssociation = vi.fn<WidgetFormContext['setAssociation']>()
+  const formContext: WidgetFormContext = { screen: 'recordEdit', values: {}, setValues: vi.fn(), setAssociation, registerValidator: vi.fn() }
+  const { container } = render(<RowBuilderEditor
+    widgetMetaData={widgetMetaData}
+    config={readRowBuilderConfig({ associationName: 'orderLines', isEditable: true, mayReorderRows: true, orderByFieldName: 'position' })}
+    fields={[...fields, field('position', 'Position', { type: 'INTEGER', isHidden: true })]}
+    initialRecords={[{ values: { id: 11, sku: 'A-1', state: 'PICKED', position: 5 } }, { values: { id: 12, sku: 'B-2', state: 'SHIPPED', position: 9 } }]}
+    modalTitle="Lines"
+    formContext={formContext}
+  />)
+  fireEvent.click(container.querySelector('[data-qqq-id="row-builder-add-lines"]')!)
+  const [, rows] = setAssociation.mock.calls.at(-1)!
+  expect(rows).toEqual([
+    { id: 11, sku: 'A-1', state: 'PICKED', position: 0 },
+    { id: 12, sku: 'B-2', state: 'SHIPPED', position: 1 },
+    { position: 2 },
+  ])
 })

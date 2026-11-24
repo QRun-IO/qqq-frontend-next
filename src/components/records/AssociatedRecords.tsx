@@ -30,6 +30,7 @@ import type { QTableMetaData, QRecord, QAssociation } from '@/types'
 import { canInsertRecords } from '@/lib/auth/permissions'
 import { resolveAssociationValues, type AssociationTableState } from '@/lib/utils/association-utils'
 import { serializeFilter } from '@/lib/utils/filter-utils'
+import { createRefusal } from '@/lib/utils/record-write-values'
 import { cn } from '@/lib/utils/cn'
 import { hasFilePreview } from '@/lib/utils/file-preview'
 import { FilePreviewGallery } from '@/components/preview/FilePreviewGallery'
@@ -104,6 +105,10 @@ export function AssociatedRecords({
   const relationship = resolveAssociationValues(association, parentTableMetaData, parentRecord, joinTableMetaData)
   const records = availableRecords ?? []
   const fixedValues = 'values' in relationship ? relationship.values : undefined
+  // "+ Add" opens a record of its own that has to carry its parent's key. Where the field that
+  // takes it is not editable the form would refuse: the button is not offered and the reason
+  // stands in its place.
+  const addRefusal = fixedValues ? createRefusal(joinTableMetaData, fixedValues) : null
 
   // Build from params for outgoing links
   const fromParams = navigateFrom
@@ -156,7 +161,10 @@ export function AssociatedRecords({
               <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
             </Link>
           )}
-          {canInsertRecords(joinTableMetaData) && fixedValues && (
+          {canInsertRecords(joinTableMetaData) && fixedValues && addRefusal && (
+            <span className="text-xs text-muted-foreground" data-qqq-id={`create-association-refused-${associationId}`}>{addRefusal}</span>
+          )}
+          {canInsertRecords(joinTableMetaData) && fixedValues && !addRefusal && (
             <button
               type="button"
               onClick={() => setCreateDialogOpen(true)}
@@ -293,7 +301,7 @@ export function AssociatedRecords({
         </>
       )}
       {/* Create child record dialog */}
-      {canInsertRecords(joinTableMetaData) && fixedValues && (
+      {canInsertRecords(joinTableMetaData) && fixedValues && !addRefusal && (
         <CreateChildRecordDialog
           open={createDialogOpen}
           onOpenChange={setCreateDialogOpen}

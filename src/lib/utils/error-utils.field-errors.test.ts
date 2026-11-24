@@ -19,7 +19,7 @@
 import { AxiosError } from 'axios'
 import { describe, expect, it } from 'vitest'
 
-import { serverFieldErrors, uncoveredByFieldErrors } from './error-utils'
+import { fieldErrorSentence, getErrorMessage, serverFieldErrors, uncoveredByFieldErrors } from './error-utils'
 
 function refusal(status: number, data: unknown): AxiosError {
   return new AxiosError('Transport', undefined, undefined, undefined, { data, status, statusText: '', headers: {}, config: {} as never })
@@ -60,5 +60,23 @@ describe('uncoveredByFieldErrors', () => {
   it('finds what no field error carries', () => {
     expect(uncoveredByFieldErrors('Error updating Order: Status cannot be changed. and A record of orderLine that was sent with it was refused.', [status])).toBe(true)
     expect(uncoveredByFieldErrors('Something else entirely', [status])).toBe(true)
+  })
+})
+
+describe('a refusal that names fields and says nothing else', () => {
+  const named = [{ field: 'state', message: 'State cannot be changed.' }, { field: 'sku', message: 'SKU is taken' }, { field: 'other', message: 'State cannot be changed.' }]
+
+  it('reads as what it says about its fields, each message once, each a sentence', () => {
+    expect(fieldErrorSentence(named)).toBe('State cannot be changed. SKU is taken.')
+    expect(getErrorMessage(refusal(400, { fieldErrors: named }))).toBe('State cannot be changed. SKU is taken.')
+    expect(getErrorMessage(refusal(400, { code: 'BAD_REQUEST', error: ' ', fieldErrors: named }))).toBe('State cannot be changed. SKU is taken.')
+    // nothing is left to show above the fields once each message is by its field
+    expect(uncoveredByFieldErrors(getErrorMessage(refusal(400, { fieldErrors: named })), named)).toBe(false)
+  })
+
+  it('keeps the server\'s own text when it sends one, and the transport\'s when there is nothing else', () => {
+    expect(getErrorMessage(refusal(400, { error: 'Error updating Order: State cannot be changed.', fieldErrors: named }))).toBe('Error updating Order: State cannot be changed.')
+    expect(getErrorMessage(refusal(400, {}))).toBe('Transport')
+    expect(getErrorMessage(refusal(500, { fieldErrors: named }))).toBe('Transport')
   })
 })

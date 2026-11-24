@@ -16,7 +16,9 @@
 
 // A field the table's metadata marks not editable: never sent by a create, an update, a copy or
 // a child row, whatever put its value in the form; shown as text with its value, never as an
-// input; and the server's refusal that names a field is shown by that field.
+// input; and the server's refusal that names a field is shown by that field. A value that would
+// have to be stored for such a field is never dropped in silence: a create that has to carry one
+// is refused, a save that the form itself changed one for is refused, and any other is named.
 
 import React from 'react'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -28,6 +30,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { QFieldMetaData, QRecord, QTableMetaData, QWidgetMetaData } from '@/types'
 import apiClient from '@/lib/api/client'
 import { queryKeys } from '@/lib/query-client'
+import { lockedPresetValues } from '@/lib/utils/material-links'
 import { EntityForm } from './EntityForm'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), back: vi.fn() }) }))
@@ -106,32 +109,48 @@ function readOnlyValue(name: string): HTMLElement | null {
 beforeEach(() => { vi.restoreAllMocks(); adjuster.mockReset(); widgetData.mockReset() })
 
 describe('nothing not editable is ever sent', () => {
-  it('create: a preset from a link or a parent for a field that is not editable is shown, said to be unsaved, and not sent', async () => {
-    const user = userEvent.setup()
+  // One outcome, however the create was opened: a link that only presets the value
+  // (`create#/defaultValues=`), the same link with the field locked (what "Add new" on a child
+  // list builds), and a declared relationship ("+ Add" on an association panel).
+  it.each([
+    ['a link with defaultValues only', { defaultValues: { customerId: 17 }, disabledFields: [] as string[] }, undefined],
+    ['a link with defaultValues and disabledFields', { defaultValues: { customerId: 17 }, disabledFields: ['customerId'] }, undefined],
+    ['a declared link to a parent', undefined, { customerId: 17 }],
+  ] as const)('create: opened with a value for a field that is not editable (%s), the form refuses with the reason and sends nothing', async (_way, presets, fixed) => {
     const post = vi.spyOn(apiClient, 'post').mockResolvedValue(saved)
-    renderForm(order(), { defaultValues: { customerId: 17, status: 'FORGED', hiddenCode: 'H-1', note: 'from the link' }, disabledFieldNames: ['customerId', 'note'] })
-    expect(readOnlyValue('customerId')).toHaveTextContent('17')
-    expect(readOnlyValue('status')).toHaveTextContent('FORGED')
-    // a hidden field's preset is not shown, and is named all the same
-    expect(readOnlyValue('hiddenCode')).toBeNull()
-    expect(screen.getByRole('status')).toHaveTextContent('Status, Customer, Hidden Code are not editable: the value this form was opened with is not saved with the record.')
-    await user.type(screen.getByLabelText(/^Name/), 'New')
-    await user.click(screen.getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
-    expectNoneNotEditable(post.mock.calls[0])
-    expect(sentNames(post.mock.calls[0])).toEqual(['name', 'note', 'ownerId'])
-    expect((post.mock.calls[0][1] as FormData).get('note')).toBe('from the link')
-  })
-
-  it('create: a declared link to a parent through a field that is not editable is refused by the form, and nothing is saved', async () => {
-    const post = vi.spyOn(apiClient, 'post').mockResolvedValue(saved)
-    renderForm(order(), { fixedValues: { customerId: 17 } })
+    renderForm(order(), presets
+      ? { defaultValues: presets.defaultValues, disabledFieldNames: [...presets.disabledFields], fixedValues: lockedPresetValues(order(), { defaultValues: presets.defaultValues, disabledFields: [...presets.disabledFields] }) }
+      : { fixedValues: fixed })
     expect(screen.getByRole('alert')).toHaveTextContent('Order cannot be created from here: Customer is not editable.')
+    // nothing says the record will be saved without the value: it will not be saved at all
+    expect(screen.queryByRole('status')).toBeNull()
     const save = screen.getByRole('button', { name: 'Save' })
     expect(save).toBeDisabled()
     fireEvent.submit(save.closest('form')!)
     await act(async () => { await Promise.resolve() })
     expect(post).not.toHaveBeenCalled()
+  })
+
+  it('create: every such value is named, a hidden field\'s too; the value is shown as text where the field is shown', () => {
+    renderForm(order(), { defaultValues: { customerId: 17, status: 'FORGED', hiddenCode: 'H-1', note: 'from the link' }, disabledFieldNames: ['customerId', 'note'] })
+    expect(screen.getByRole('alert')).toHaveTextContent('Order cannot be created from here: Customer, Status and Hidden Code are not editable.')
+    expect(readOnlyValue('customerId')).toHaveTextContent('17')
+    expect(readOnlyValue('status')).toHaveTextContent('FORGED')
+    expect(readOnlyValue('hiddenCode')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  })
+
+  it('create: a preset that is blank or the field\'s own default is no reason to refuse, and an editable preset is sent', async () => {
+    const user = userEvent.setup()
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue(saved)
+    renderForm(order(), { defaultValues: { status: 'OPEN', customerId: '', hiddenCode: null, note: 'from the link' } })
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+    await user.type(screen.getByLabelText(/^Name/), 'New')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    expectNoneNotEditable(post.mock.calls[0])
+    expect((post.mock.calls[0][1] as FormData).get('note')).toBe('from the link')
   })
 
   it('create: a declared link through an editable field is sent as before', async () => {
@@ -145,11 +164,15 @@ describe('nothing not editable is ever sent', () => {
     expect((post.mock.calls[0][1] as FormData).get('ownerId')).toBe('4')
   })
 
-  it('create: the key is sent when it is the declared link to a parent, as the server allows', async () => {
+  it.each([
+    ['the declared link to a parent', { fixedValues: { id: 7 } }],
+    ['a link\'s preset', { defaultValues: { id: 7 } }],
+  ] as const)('create: the key the form was opened with (%s) is sent, as the server allows', async (_way, props) => {
     const user = userEvent.setup()
     const post = vi.spyOn(apiClient, 'post').mockResolvedValue(saved)
-    renderForm(order(), { fixedValues: { id: 7 } })
+    renderForm(order(), props)
     expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
     await user.type(screen.getByLabelText(/^Name/), 'New')
     await user.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
@@ -157,35 +180,145 @@ describe('nothing not editable is ever sent', () => {
     expect((post.mock.calls[0][1] as FormData).get('id')).toBe('7')
   })
 
-  it.each([false, true])('a table on-load adjuster cannot make the form send one (edit=%s)', async (edit) => {
+  it.each([false, true])('a table on-load adjuster that sets one: the save is refused with the field named, and nothing is sent (edit=%s)', async (edit) => {
     const user = userEvent.setup()
     adjuster.mockResolvedValue({ updatedFieldValues: { status: 'FORGED', customerId: 99, note: 'adjusted' }, fieldsToClear: ['createDate'] })
     const write = vi.spyOn(apiClient, edit ? 'patch' : 'post').mockResolvedValue(saved)
     renderForm(order({ supplementalMetaData: { [MD]: { onLoadFormAdjuster: { name: 'OnLoad' } } } }), { record: edit ? stored : undefined })
     const name = await screen.findByLabelText(/^Name/)
+    // a stored create date that the adjuster cleared would be lost on an edit; a new record has none
+    expect(screen.getByRole('alert')).toHaveTextContent(edit
+      ? 'Order cannot be saved: Status, Customer and Create Date are not editable, and this form changed them.'
+      : 'Order cannot be saved: Status and Customer are not editable, and this form changed them.')
+    // what a person may edit stays open: the adjuster's own value for an editable field is there
+    expect(screen.getByLabelText(/^Note/)).toHaveValue('adjusted')
+    await user.clear(name)
+    await user.type(name, 'Changed')
+    const save = screen.getByRole('button', { name: 'Save' })
+    expect(save).toBeDisabled()
+    fireEvent.submit(save.closest('form')!)
+    await act(async () => { await Promise.resolve() })
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  it.each([false, true])('a table on-load adjuster that hands back what is stored, or the field\'s default, is no reason to refuse (edit=%s)', async (edit) => {
+    const user = userEvent.setup()
+    adjuster.mockResolvedValue({ updatedFieldValues: edit ? { status: 'SHIPPED', customerId: 17, createDate: '2024-01-01T00:00:00Z', note: 'adjusted' } : { status: 'OPEN', note: 'adjusted' }, fieldsToClear: edit ? [] : ['customerId'] })
+    const write = vi.spyOn(apiClient, edit ? 'patch' : 'post').mockResolvedValue(saved)
+    renderForm(order({ supplementalMetaData: { [MD]: { onLoadFormAdjuster: { name: 'OnLoad' } } } }), { record: edit ? stored : undefined })
+    const name = await screen.findByLabelText(/^Name/)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
     await user.clear(name)
     await user.type(name, 'Changed')
     await user.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(write).toHaveBeenCalledTimes(1))
     expectNoneNotEditable(write.mock.calls[0])
-    expect((write.mock.calls[0][1] as FormData).get('name')).toBe('Changed')
+    expect((write.mock.calls[0][1] as FormData).get('note')).toBe('adjusted')
   })
 
-  it('a field adjuster and a field rule cannot make an edit send one', async () => {
+  it('a field adjuster that sets one on an edit: the adjuster runs, the save is refused with the field named, and the text keeps the stored value', async () => {
     const user = userEvent.setup()
-    adjuster.mockResolvedValue({ updatedFieldValues: { status: 'FORGED' }, fieldsToClear: ['modifyDate'] })
+    adjuster.mockResolvedValue({ updatedFieldValues: { status: 'FORGED' } })
     const patch = vi.spyOn(apiClient, 'patch').mockResolvedValue(saved)
-    const table = order({ supplementalMetaData: { [MD]: { fieldRules: [
-      { trigger: 'ON_CHANGE', sourceField: 'name', action: 'CLEAR_TARGET_FIELD', targetField: 'customerId' },
-    ] } } }, { note: field('note', { supplementalFieldMetaData: { [MD]: { onChangeFormAdjuster: { name: 'OnChange' } } } } as Partial<QFieldMetaData>) })
+    const table = order({}, { note: field('note', { supplementalFieldMetaData: { [MD]: { formAdjusterIdentifier: 'order.note', onChangeFormAdjuster: { name: 'OnChange' } } } } as Partial<QFieldMetaData>) })
     renderForm(table, { record: stored })
-    await user.type(screen.getByLabelText(/^Name/), '!')
     await user.type(screen.getByLabelText(/^Note/), '!')
     await user.tab()
+    await waitFor(() => expect(adjuster).toHaveBeenCalledWith('order', 'order.note', 'onChange', expect.objectContaining({ fieldName: 'note', newValue: 'n!' })))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Order cannot be saved: Status is not editable, and this form changed it.')
+    expect(readOnlyValue('status')).toHaveTextContent('SHIPPED')
+    const save = screen.getByRole('button', { name: 'Save' })
+    expect(save).toBeDisabled()
+    fireEvent.submit(save.closest('form')!)
+    await act(async () => { await Promise.resolve() })
+    expect(patch).not.toHaveBeenCalled()
+    // the inputs stay open, and an adjuster that puts the stored value back lifts the refusal
+    adjuster.mockResolvedValue({ updatedFieldValues: { status: 'SHIPPED' } })
+    await user.type(screen.getByLabelText(/^Note/), '?')
+    await user.tab()
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(patch).toHaveBeenCalledTimes(1))
+    expectNoneNotEditable(patch.mock.calls[0])
+    expect((patch.mock.calls[0][1] as FormData).get('note')).toBe('n!?')
+  })
+
+  it('a field rule that clears one on an edit: the save is refused with the field named; on a create there is nothing to lose and the save goes on', async () => {
+    const user = userEvent.setup()
+    const table = order({ supplementalMetaData: { [MD]: { fieldRules: [
+      { trigger: 'ON_CHANGE', sourceField: 'name', action: 'CLEAR_TARGET_FIELD', targetField: 'customerId' },
+    ] } } })
+    const patch = vi.spyOn(apiClient, 'patch').mockResolvedValue(saved)
+    const edit = renderForm(table, { record: stored })
+    await user.type(screen.getByLabelText(/^Name/), '!')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Order cannot be saved: Customer is not editable, and this form changed it.')
+    expect(readOnlyValue('customerId')).toHaveTextContent('Acme')
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(patch).not.toHaveBeenCalled()
+    edit.unmount()
+
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue(saved)
+    renderForm(table)
+    await user.type(screen.getByLabelText(/^Name/), 'New')
+    expect(screen.queryByRole('alert')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    expectNoneNotEditable(post.mock.calls[0])
+  })
+
+  it('a widget that writes one: the save is refused with the field named, and nothing is sent', async () => {
+    // a row builder whose payload carries hidden values for the form (Material buildInitialValues)
+    widgetData.mockResolvedValue({ type: 'rowBuilder', records: [], hiddenValues: { status: 'FORGED', note: 'from the widget' } })
+    const patch = vi.spyOn(apiClient, 'patch').mockResolvedValue(saved)
+    const widgets = { rows: { name: 'rows', label: 'Rows', type: 'rowBuilder', hasPermission: true, defaultValues: { includeOnRecordEditScreen: true, isEditable: true, outputFieldName: 'note', frontendFields: [field('sku')] } } } as unknown as Record<string, QWidgetMetaData>
+    renderForm(order({ sections: [
+      { name: 'main', label: 'Main', isHidden: false, fieldNames: ['name', 'status', 'note'] },
+      { name: 'rowsSection', label: 'Rows', isHidden: false, fieldNames: [], widgetName: 'rows' },
+    ] }), { record: stored, widgets })
+    expect(await screen.findByRole('alert')).toHaveTextContent('Order cannot be saved: Status is not editable, and this form changed it.')
+    expect(screen.getByLabelText(/^Note/)).toHaveValue('from the widget')
+    const save = screen.getByRole('button', { name: 'Save' })
+    expect(save).toBeDisabled()
+    fireEvent.submit(save.closest('form')!)
+    await act(async () => { await Promise.resolve() })
+    expect(patch).not.toHaveBeenCalled()
+  })
+
+  it('edit: a value the form was handed for one, by nothing that meant it to be stored, is named above the fields and the rest is saved', async () => {
+    const user = userEvent.setup()
+    const patch = vi.spyOn(apiClient, 'patch').mockResolvedValue(saved)
+    renderForm(order(), { record: stored, defaultValues: { status: 'FORGED', hiddenCode: 'H-2', customerId: 17 } })
+    // Customer was handed its stored value: nothing to say about it
+    expect(screen.getByRole('status')).toHaveTextContent('Status and Hidden Code are not editable: the value this form holds for them is not saved with the record.')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(readOnlyValue('status')).toHaveTextContent('SHIPPED')
+    await user.type(screen.getByLabelText(/^Name/), '!')
     await user.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(patch).toHaveBeenCalledTimes(1))
     expectNoneNotEditable(patch.mock.calls[0])
     expect((patch.mock.calls[0][1] as FormData).get('name')).toBe('Old!')
+  })
+
+  it('a form that hands its values back (a child row): an adjuster that sets one refuses the hand-over, and a value the row came with is not a change', async () => {
+    const user = userEvent.setup()
+    adjuster.mockResolvedValue({ updatedFieldValues: { status: 'FORGED' } })
+    const onSubmitValues = vi.fn()
+    const table = order({}, { note: field('note', { supplementalFieldMetaData: { [MD]: { formAdjusterIdentifier: 'order.note', onChangeFormAdjuster: { name: 'OnChange' } } } } as Partial<QFieldMetaData>) })
+    const row = { id: 7, name: 'Old', status: 'SHIPPED', customerId: 17, note: 'n' }
+    renderForm(table, { defaultValues: row, serverHeldFieldNames: Object.keys(row), onSubmitValues, saveButtonLabel: 'OK' })
+    // the stored row's values are the server's to keep: shown, and nothing is said or refused
+    expect(readOnlyValue('status')).toHaveTextContent('SHIPPED')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+    await user.type(screen.getByLabelText(/^Note/), '!')
+    await user.tab()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Order cannot be saved: Status is not editable, and this form changed it.')
+    const ok = screen.getByRole('button', { name: 'OK' })
+    expect(ok).toBeDisabled()
+    fireEvent.submit(ok.closest('form')!)
+    await act(async () => { await Promise.resolve() })
+    expect(onSubmitValues).not.toHaveBeenCalled()
   })
 
   it('an adjuster cannot turn a field the table marks not editable into an input', async () => {
@@ -333,6 +466,124 @@ describe('child rows saved with their parent', () => {
       { values: { sku: 'C-3' } },
     ] })
   })
+
+  it('"Add new" is not offered where a value copied from the parent would go into a field that is not editable, and says why', async () => {
+    const user = userEvent.setup()
+    const lineOfClient: QTableMetaData = { ...line, fields: { ...line.fields, clientId: field('clientId', { label: 'Client', type: 'INTEGER', isEditable: false }) } }
+    widgetData.mockResolvedValue({ type: 'childRecordList', canAddChildRecord: true, childTableMetaData: { name: 'orderLine', label: 'Order Line', primaryKeyField: 'id', fields: lineOfClient.fields },
+      defaultValuesForNewChildRecords: { orderId: 7 }, defaultValuesForNewChildRecordsFromParentFields: { clientId: 'ownerId' }, queryOutput: { records: rows } })
+    const patch = vi.spyOn(apiClient, 'patch').mockResolvedValue(saved)
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+    client.setQueryData(queryKeys.tableMetadata('orderLine'), lineOfClient)
+    const parent = order({ sections: [{ name: 'main', label: 'Main', isHidden: false, fieldNames: ['name', 'ownerId'] }, sections[1]] })
+    renderForm(parent, { record: stored, widgets }, client)
+    // the order's owner (4) would be copied into the line's Client, which a person may not set
+    const add = await screen.findByRole('button', { name: 'Add new' })
+    await waitFor(() => expect(add).toBeDisabled())
+    expect(add).toHaveAccessibleDescription('Order Line cannot be created from here: Client is not editable.')
+    expect(document.querySelector('[data-qqq-id="child-record-add-refused-lines"]')).toBeVisible()
+    await user.click(add)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    // a stored row is still edited: its values are the server's to keep
+    await user.click(screen.getByRole('button', { name: 'Edit Order Line row 1' }))
+    const editDialog = await screen.findByRole('dialog', { name: 'Editing Order Line' })
+    expect(within(editDialog).queryByRole('alert')).toBeNull()
+    await user.click(within(editDialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    // with nothing to copy (the owner is cleared) the row needs only its parent's key, which the server sets
+    await user.clear(screen.getByLabelText(/^Owner/))
+    await waitFor(() => expect(add).toBeEnabled())
+    expect(document.querySelector('[data-qqq-id="child-record-add-refused-lines"]')).toBeNull()
+    await user.click(add)
+    const addDialog = await screen.findByRole('dialog', { name: 'Creating New Order Line' })
+    expect(within(addDialog).queryByRole('alert')).toBeNull()
+    expect(addDialog.querySelector('dd[data-qqq-id="orderId"]')).toHaveTextContent('7')
+    await user.type(within(addDialog).getByLabelText(/^SKU/), 'C-3')
+    await user.click(within(addDialog).getByRole('button', { name: 'OK' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(patch).toHaveBeenCalledTimes(1))
+    expect(JSON.parse(String((patch.mock.calls[0][1] as FormData).get('associations'))).orderLines.at(-1)).toEqual({ values: { sku: 'C-3' } })
+  })
+})
+
+// The server's handling of the records sent with a parent (QQQ core, UpdateAction and the UI
+// API's associated record request): a record sent with its key is an update of that stored row;
+// one without a key is an insert; a stored row that is not sent is deleted; and a value for a
+// name the child table does not have is refused. So a stored row has to go with its key, or it
+// is deleted and created anew without the values a person may not set.
+describe('a row builder bound to an association', () => {
+  const line: QTableMetaData = {
+    name: 'orderLine', label: 'Order Line', isHidden: false, primaryKeyField: 'id',
+    fields: {
+      id: field('id', { type: 'INTEGER', isEditable: false }),
+      orderId: field('orderId', { label: 'Order', type: 'INTEGER', isEditable: false }),
+      sku: field('sku', { label: 'SKU', isRequired: true }),
+      qty: field('qty', { label: 'Qty', type: 'INTEGER' }),
+      state: field('state', { isEditable: false }),
+      createDate: field('createDate', { label: 'Create Date', type: 'DATE_TIME', isEditable: false }),
+    },
+    sections: [{ name: 'main', label: 'Main', isHidden: false, fieldNames: ['id', 'orderId', 'sku', 'qty', 'state', 'createDate'] }],
+    capabilities: [], exposedJoins: [], readPermission: true, insertPermission: true, editPermission: true, deletePermission: true,
+    usesVariants: false, variantTableLabel: '',
+  }
+  // the widget as RowBuilderWidgetRenderer.Builder declares it for a record screen, and its data
+  // as the renderer answers it: the association's stored records, whole, and the defaults of a new row
+  const widget = (frontendFields: QFieldMetaData[]) => ({ lines: { name: 'lines', label: 'Lines', type: 'rowBuilder', hasPermission: true, defaultValues: {
+    includeOnRecordEditScreen: true, isForRecordViewAndEditScreen: true, isEditable: false, mayReorderRows: false, useModalEditor: false,
+    associationName: 'orderLines', parentTableName: 'order', frontendFields,
+  } } }) as unknown as Record<string, QWidgetMetaData>
+  const payload = (defaultValuesForNewRecords: Record<string, unknown> = {}) => ({ type: 'rowBuilder', defaultValuesForNewRecords, records: [
+    { tableName: 'orderLine', recordLabel: 'A-1', values: { id: 11, orderId: 7, sku: 'A-1', qty: 1, state: 'PICKED', createDate: '2024-01-01T00:00:00Z' }, displayValues: { id: '11', orderId: 'Order 7', sku: 'A-1', qty: '1', state: 'Picked', createDate: '2024-01-01 12:00:00 AM UTC' } },
+    { tableName: 'orderLine', recordLabel: 'B-2', values: { id: 12, orderId: 7, sku: 'B-2', qty: 2, state: 'SHIPPED', createDate: '2024-01-02T00:00:00Z' }, displayValues: { id: '12', orderId: 'Order 7', sku: 'B-2', qty: '2', state: 'Shipped', createDate: '2024-01-02 12:00:00 AM UTC' } },
+  ] })
+  const parent = order({
+    sections: [{ name: 'main', label: 'Main', isHidden: false, fieldNames: ['name'] }, { name: 'linesSection', label: 'Lines', isHidden: false, fieldNames: [], widgetName: 'lines' }],
+    associations: [{ name: 'orderLines', associatedTableName: 'orderLine', join: { name: 'orderJoinLine', type: 'ONE_TO_MANY', leftTable: 'order', rightTable: 'orderLine', joinOns: [{ leftField: 'id', rightField: 'orderId' }] } }],
+  } as Partial<QTableMetaData>)
+  const clientWithLine = () => {
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+    client.setQueryData(queryKeys.tableMetadata('orderLine'), line)
+    return client
+  }
+
+  it('sends every stored row as that row, by its key, with what a person may edit; a new row without a key; nothing the child table does not have', async () => {
+    const user = userEvent.setup()
+    widgetData.mockResolvedValue(payload())
+    const patch = vi.spyOn(apiClient, 'patch').mockResolvedValue(saved)
+    renderForm(parent, { record: stored, widgets: widget([line.fields.sku, line.fields.qty, line.fields.state]) }, clientWithLine())
+    const skus = await screen.findAllByLabelText(/^SKU/)
+    expect(skus).toHaveLength(2)
+    await user.type(skus[0], '!')
+    await user.click(document.querySelector('[data-qqq-id="row-builder-add-lines"]')!)
+    await waitFor(() => expect(screen.getAllByLabelText(/^SKU/)).toHaveLength(3))
+    await user.type(screen.getAllByLabelText(/^SKU/)[2], 'C-3')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(patch).toHaveBeenCalledTimes(1))
+    const sent = JSON.parse(String((patch.mock.calls[0][1] as FormData).get('associations')))
+    expect(sent).toEqual({ orderLines: [
+      // rows 11 and 12 are updated where they are: their state and their create date stay the server's
+      { values: { id: 11, sku: 'A-1!', qty: 1 } },
+      { values: { id: 12, sku: 'B-2', qty: 2 } },
+      { values: { sku: 'C-3' } },
+    ] })
+    for (const row of sent.orderLines) expect(Object.keys(row.values).filter((name) => !(name in line.fields))).toEqual([])
+  })
+
+  it('refuses the save of a new row that would have to carry a value for a field that is not editable, whatever the widget knows of the field', async () => {
+    const user = userEvent.setup()
+    // the widget does not list State among its row fields, and starts a new row with a value for it
+    widgetData.mockResolvedValue(payload({ state: 'NEW' }))
+    const patch = vi.spyOn(apiClient, 'patch').mockResolvedValue(saved)
+    renderForm(parent, { record: stored, widgets: widget([line.fields.sku, line.fields.qty]) }, clientWithLine())
+    await screen.findAllByLabelText(/^SKU/)
+    await user.click(document.querySelector('[data-qqq-id="row-builder-add-lines"]')!)
+    await waitFor(() => expect(screen.getAllByLabelText(/^SKU/)).toHaveLength(3))
+    await user.type(screen.getAllByLabelText(/^SKU/)[2], 'C-3')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Order Line cannot be created from here: State is not editable.')
+    expect(patch).not.toHaveBeenCalled()
+  })
 })
 
 describe('shown read-only, with its value', () => {
@@ -343,6 +594,7 @@ describe('shown read-only, with its value', () => {
       expect(value).toHaveTextContent(text)
       expect(value.tagName).toBe('DD')
       expect(value).not.toHaveAttribute('tabindex')
+      expect(value).not.toHaveAttribute('aria-labelledby')
       expect(value.closest('dl')!.querySelector('dt')).toHaveTextContent(order().fields[name].label)
       expect(document.querySelector(`input[name="${name}"], select[name="${name}"], textarea[name="${name}"]`)).toBeNull()
     }
@@ -398,6 +650,10 @@ describe('the server\'s refusal is shown by the field', () => {
     await waitFor(() => expect(document.getElementById('field-status-error')).toHaveTextContent('Status cannot be changed.'))
     expect(status).toHaveAttribute('aria-describedby', 'field-status-error')
     expect(status).toHaveTextContent('SHIPPED')
+    // it can take focus now, and says which field it is: its label and value, then the message
+    expect(status).toHaveAttribute('tabindex', '-1')
+    expect(status).toHaveAccessibleName('Status SHIPPED')
+    expect(status).toHaveAccessibleDescription('Status cannot be changed.')
     expect(document.getElementById('field-name-error')).toHaveTextContent('Name is already taken.')
     expect(screen.getByLabelText(/^Name/)).toHaveAttribute('aria-invalid', 'true')
     // every message found its field: nothing is repeated above the fields
@@ -433,6 +689,21 @@ describe('the server\'s refusal is shown by the field', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('A record of orderLine that was sent with it was refused.')
     expect(document.getElementById('field-status-error')).toHaveTextContent('Status cannot be changed.')
+  })
+
+  it('reads a refusal that only names fields as what it says about them, never as the HTTP library\'s words', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(apiClient, 'patch').mockRejectedValue(refusal(400, { fieldErrors: [{ field: 'status', message: 'Status cannot be changed.' }, { field: 'hiddenCode', message: 'Hidden Code cannot be changed' }] }))
+    renderForm(order(), { record: stored })
+    await user.type(screen.getByLabelText(/^Name/), '!')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(document.getElementById('field-status-error')).toHaveTextContent('Status cannot be changed.'))
+    // the message for the field the form does not show stands above the fields; the other is by its field
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent('Hidden Code cannot be changed')
+    expect(alert).not.toHaveTextContent('Status cannot be changed.')
+    expect(document.body).not.toHaveTextContent('Request failed with status code 400')
+    expect(screen.getByLabelText(/^Name/)).toHaveValue('Old!')
   })
 
   it('shows a 400 without fieldErrors as before, from a server that does not send them', async () => {

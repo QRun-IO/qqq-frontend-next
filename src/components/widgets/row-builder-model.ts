@@ -334,6 +334,26 @@ export function rowErrorMessages(rowNumber: number, errors: Record<string, strin
 }
 
 /**
+ * The rows as the records of an association, handed to the record form: each row whole, with its
+ * key and every value it was loaded with, and its position in the order-by field when rows may
+ * be reordered. The server updates a row that is sent with its key and deletes a stored row that
+ * is not sent, so a row handed over without its key would be deleted and created anew, without
+ * the values a person may not set. The form sends of each row its key and what the child table
+ * lets a person edit.
+ *
+ * @param rows - The rows in order.
+ * @param config - Widget configuration.
+ * @returns Plain value maps; unset values are omitted.
+ */
+export function associationRows(rows: BuilderRow[], config: RowBuilderConfig): Array<Record<string, unknown>> {
+  return rows.map((row, index) => {
+    const output = Object.fromEntries(Object.entries(row.values).filter(([, value]) => value !== undefined))
+    if (config.mayReorderRows && config.orderByFieldName) output[config.orderByFieldName] = index
+    return output
+  })
+}
+
+/**
  * The rows as the widget writes them out (Material `runOnSaveCallback`): each row's field
  * values, its position in the order-by field when rows may be reordered and, unless left
  * out, its row index. Unset values are omitted.
@@ -341,7 +361,7 @@ export function rowErrorMessages(rowNumber: number, errors: Record<string, strin
  * @param rows - The rows in order.
  * @param fields - Row fields.
  * @param config - Widget configuration.
- * @param includeRowIndex - Add `_qRowIndex` (JSON output); association records leave it out.
+ * @param includeRowIndex - Add `_qRowIndex` (JSON output).
  * @returns Plain value maps.
  */
 export function outputRows(rows: BuilderRow[], fields: QFieldMetaData[], config: RowBuilderConfig, includeRowIndex: boolean): Array<Record<string, unknown>> {
