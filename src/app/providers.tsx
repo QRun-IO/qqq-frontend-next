@@ -28,6 +28,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 
 import { queryClient } from '@/lib/query-client'
 import { AuthProvider } from '@/lib/auth/auth-provider'
+import { InactivityLogoff } from '@/components/layout/InactivityLogoff'
 import { ThemeProvider } from '@/lib/theme/theme-provider'
 import { injectThemeTokens } from '@/lib/theme/tokens'
 import { AppToaster } from '@/components/feedback/Toast'
@@ -83,6 +84,8 @@ export default function Providers({ children }: { children: ReactNode }) {
         <AuthProvider>
           {/* QA capture (qa-capture extension): nothing is loaded unless the server enables it for this user */}
           <QaCaptureLoader />
+          {/* Automatic logoff: nothing is rendered unless the server has a user inactivity timeout */}
+          <InactivityLogoff />
           {children}
         </AuthProvider>
       </ThemeProvider>
