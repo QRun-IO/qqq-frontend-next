@@ -37,6 +37,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 
 import type { QLoginBranding } from '@/types'
 import { useAuth } from '@/lib/auth/use-auth'
+import { INACTIVITY_SIGN_OUT_FLAG } from '@/lib/auth/user-activity'
 import { recordReauthAttempt, resetReauthAttempts } from '@/lib/auth/auth-storage'
 import { safeReturnTo } from '@/lib/auth/return-to'
 import { callbackErrorMessage, consumeProviderError } from '@/lib/auth/callback-errors'
@@ -194,6 +195,7 @@ function LoginContent() {
   const autoSignInStarted = useRef(false)
   const [loopStopped, setLoopStopped] = React.useState(false)
   const [providerError, setProviderError] = useState<string | null>(null)
+  const [forInactivity, setForInactivity] = useState(false)
 
   const returnTo = safeReturnTo(searchParams.get('returnTo'))
   const callbackCode = searchParams.get('error')
@@ -206,6 +208,17 @@ function LoginContent() {
   useEffect(() => {
     setProviderError(consumeProviderError(callbackCode))
   }, [callbackCode])
+
+  // Automatic logoff says so: the user did not choose to sign out.
+  useEffect(() => {
+    try {
+      setForInactivity(window.sessionStorage.getItem(INACTIVITY_SIGN_OUT_FLAG) === '1')
+    } catch {
+      setForInactivity(false)
+    }
+  }, [isSignedOut])
+  const signedOutHeading = forInactivity ? 'You were signed out' : 'You have signed out'
+  const signedOutMessage = forInactivity ? 'You were signed out after a period of inactivity. Sign in again to continue.' : 'Sign in again to continue.'
 
   // Pre-sign-in branding: accent colors and favicon, and the app name in the title.
   useEffect(() => {
@@ -241,8 +254,8 @@ function LoginContent() {
     return (
       <LoginCard branding={branding}>
         <PasswordSignIn
-          heading={isSignedOut ? 'You have signed out' : 'Sign in'}
-          message={isSignedOut ? 'Sign in again to continue.' : undefined}
+          heading={isSignedOut ? signedOutHeading : 'Sign in'}
+          message={isSignedOut ? signedOutMessage : undefined}
           error={errorMessage}
           onSubmit={signInWithPassword}
         />
@@ -253,8 +266,8 @@ function LoginContent() {
   if (!isLoading && !isAuthenticated && isSignedOut) {
     return (
       <LoginCard branding={branding}>
-        <h1 className="text-xl font-semibold text-foreground">You have signed out</h1>
-        <p className="text-sm text-muted-foreground">Sign in again to continue.</p>
+        <h1 className="text-xl font-semibold text-foreground">{signedOutHeading}</h1>
+        <p className="text-sm text-muted-foreground">{signedOutMessage}</p>
         <button type="button" onClick={signInAgain} className={BUTTON_CLASS} data-qqq-id="button-sign-in">
           Sign in
         </button>

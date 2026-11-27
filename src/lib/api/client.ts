@@ -18,6 +18,7 @@
  * @file API Client — Singleton Axios instance with global 401 interceptor for all QQQ API calls.
  */
 
+import { userActivityHeader } from '@/lib/auth/user-activity'
 import { anyAbortSignal } from '@/lib/utils/abort'
 import { getErrorMessage } from '@/lib/utils/error-utils'
 import { quoteUnsafeIntegers } from '@/lib/utils/json-long'
@@ -93,6 +94,9 @@ class APIClient {
   /** Aborts the current session generation's requests. */
   private sessionAbort = new AbortController()
 
+  /** When this client last sent a request (epoch milliseconds); 0 before the first one. */
+  private requestSentAt = 0
+
   /**
    * Creates the Axios instance and registers the global 401 response interceptor.
    */
@@ -113,9 +117,14 @@ class APIClient {
       },
     })
 
-    // Every request belongs to the session generation it is sent in.
+    // Every request belongs to the session generation it is sent in, and states how long ago
+    // the user last did something when the server has a user inactivity timeout: this app
+    // polls, and a request alone must not keep a session alive.
     this.client.interceptors.request.use((config: EpochConfig) => {
       config.qqqSessionEpoch = this.sessionEpoch
+      const now = Date.now()
+      this.requestSentAt = now
+      for (const [name, value] of Object.entries(userActivityHeader(now))) config.headers.set(name, value)
       const sessionSignal = this.sessionAbort.signal
       config.signal = config.signal ? anyAbortSignal([config.signal as AbortSignal, sessionSignal]) : sessionSignal
       return config
@@ -174,6 +183,15 @@ class APIClient {
     this.sessionAbort.abort()
     this.sessionEpoch += 1
     this.sessionAbort = new AbortController()
+  }
+
+  /**
+   * When this client last sent a request, so an active user on a quiet page can be noticed.
+   *
+   * @returns Epoch milliseconds; 0 before the first request.
+   */
+  lastRequestAt(): number {
+    return this.requestSentAt
   }
 
   /**

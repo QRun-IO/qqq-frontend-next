@@ -16,6 +16,7 @@
 
 /** @file Authenticated realtime transport; shares the existing incremental SSE parser. */
 import apiClient, { CLIENT_CHANNEL_HEADER, userTimeZoneHeader } from './client'
+import { userActivityHeader } from '@/lib/auth/user-activity'
 import { anyAbortSignal } from '@/lib/utils/abort'
 import { SseParser, type SseEvent } from './sse-parser'
 
@@ -40,6 +41,7 @@ export async function readRealtimeStream(
         Accept: 'text/event-stream',
         ...CLIENT_CHANNEL_HEADER,
         ...userTimeZoneHeader(),
+        ...userActivityHeader(),
         ...(lastEventId ? { 'Last-Event-ID': lastEventId } : {}),
       },
     }

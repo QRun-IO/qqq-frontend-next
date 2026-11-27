@@ -4,6 +4,8 @@
 
 ## Features
 
+- **About: which build is running.** The account menu gains **About <application>**, with the release the server reports under it. It opens a dialog listing the environment, release, build (the commit's short id, with a button that copies the whole id), `Built` and `Server started` (to the minute, in UTC), and the Next UI, QQQ and UI API versions; **Copy details** copies the list for a support ticket. The facts are read from `metaData.environmentValues` (`APP_ENVIRONMENT`, `APP_VERSION`, `APP_COMMIT`, `APP_BUILT_AT`, `APP_STARTED_AT`, `QQQ_VERSION`), which reach signed-in users only and which an application sets through `QQQ_ENV_*`; they need a QQQ release that publishes those names. Against a server that reports none, the dialog lists what is known (the Next UI and UI API versions) and shows no error. No new request and no new API call. See [About](../ABOUT.md).
+
 - **Tools:** the `QQQ_TOOLS` widget provides a shared setup workspace for CLI/TUI, mobile scanners and Print Client, with platform-specific install commands, copyable scripts and instance connection details. An account-menu shortcut follows visible Tools metadata. Requires the Tools Qbit; existing device enrollment and permissions remain unchanged.
 
 - **Application-declared links in the account menu.** An application can add a labelled group of links to the tools that go with one environment (a mail capture inbox, an identity provider's admin page, a message broker's console) by declaring a widget of type `ACCOUNT_MENU_LINKS` whose `defaultValues.links` is a list of `{ "label", "url", "icon" }`. No QQQ change is needed: the metadata response already publishes a widget's type, label, permission and default values. Only absolute `https:` URLs, or `http:` to `localhost`, `127.0.0.1` or `[::1]`, without credentials, are shown; any other link is dropped. Links open in a new tab with `rel="noopener noreferrer"`, are keyboard-reachable menu items, and the group renders nothing when the application declares none. The account menu now scrolls within the space it has when it is taller than the window. Contract: README, [Account menu links](../../README.md#account-menu-links).
@@ -48,7 +50,7 @@
 
 ## Browser testing and infrastructure
 
-None yet.
+- **WID-029 (pivot table setup) is back in the blocking acceptance suite** ([#93](https://github.com/QRun-IO/qqq-frontend-next/issues/93)). The pivot editor scenarios no longer carry `@quarantine` and `tests/acceptance/quarantine.json` is empty. The scenarios wait for the state the next step depends on instead of racing it: the Edit button enabled (the widget has loaded the report's table and columns), the modal closed after OK (the draft is then in the host form), Save enabled before it is pressed, the "Use Pivot Table?" switch on and enabled before it is turned off, and the SQL readback polled after the record view opens. The phone view scenario now requests the `backend` fixture, so the database is reset and the seeded definitions do not depend on the test that ran before.
 
 Final 1.0 remains held for real-application soak and explicit owner approval under [#712](https://github.com/QRun-IO/qqq/issues/712). This work does not authorize a QQQ 4.1 release. See the [testing-period policy](1.0-testing.md) and [issue lifecycle](../ISSUE-TRACKING.md).
 
