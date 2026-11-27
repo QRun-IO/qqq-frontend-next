@@ -50,8 +50,9 @@ export interface QInstance {
    */
   helpContents?: Record<string, QHelpContent[]>
   /**
-   * Environment values the backend publishes to the frontend. v1 sends only the analytics
-   * settings (an allow-list, QRun-IO/qqq#730); absent when none are configured.
+   * Environment values the backend publishes to the frontend. v1 sends only the names on its
+   * allow-list (QRun-IO/qqq#730): the analytics and Google Picker settings, and the build facts
+   * the About dialog shows (`BUILD_ENVIRONMENT_VALUES`); absent when none are configured.
    */
   environmentValues?: Record<string, string>
   /**

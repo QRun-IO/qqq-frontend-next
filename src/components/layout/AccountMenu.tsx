@@ -17,19 +17,21 @@
 /**
  * @file AccountMenu — the signed-in user's avatar at the far right of the header (the usual
  * "my account" place): name and email, Preferences and the sections that opt into the menu,
- * dark mode, QA mode status, the links the application declares for its environment, and sign out.
+ * dark mode, QA mode status, the links the application declares for its environment, About (which
+ * release is running) and sign out.
  */
 
 'use client'
 
-import React from 'react'
+import React, { useState } from 'react'
 import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
-import { Bug, ChevronDown, ExternalLink, LogOut, Moon, Settings, Wrench } from 'lucide-react'
+import { Bug, ChevronDown, ExternalLink, Info, LogOut, Moon, Settings, Wrench } from 'lucide-react'
 
 import { useMetaData } from '@/lib/hooks/use-metadata'
 import { toolsTarget } from '@/components/tools/tools-catalog'
 
+import { readBuildInfo } from '@/lib/about/build-info'
 import { getPreferences } from '@/lib/api/preferences'
 import { useMediaQuery } from '@/lib/hooks/use-media-query'
 import { useQaCaptureCapability } from '@/lib/hooks/use-qa-capture'
@@ -38,6 +40,7 @@ import { useTheme } from '@/lib/theme/theme-provider'
 import { cn } from '@/lib/utils/cn'
 import { useMyProfile } from '@/lib/hooks/use-my-profile'
 import { UserAvatar } from '@/components/ui/UserAvatar'
+import { ABOUT_FALLBACK_NAME, AboutDialog } from './AboutDialog'
 import { MetadataIcon } from './MetadataIcon'
 import { accountMenuLinkGroups } from './account-menu-links'
 import { HEADER_MENU_ITEM_CLASS, HeaderMenu, HeaderMenuSeparator } from './HeaderMenu'
@@ -73,29 +76,41 @@ export function AccountMenu({ userName, userEmail, logout, compactItems }: Accou
   const displayName = profile.displayName || userName || 'Anonymous'
   const capability = useQaCaptureCapability()
   const qaMode = capability?.enabled && capability.reason === 'QA_MODE'
+  // About: the application's name and the build facts the server publishes to signed-in users
+  const metadata = useMetaData()
+  const appName = metadata.data?.branding?.appName?.trim() || undefined
+  const build = readBuildInfo(metadata.data?.environmentValues)
+  const [aboutOpen, setAboutOpen] = useState(false)
 
   const avatar = <UserAvatar src={profile.avatarUrl} name={displayName} size={32} data-qqq-id="header-user-avatar" />
 
   return (
-    <HeaderMenu
-      label={qaMode ? `Account: ${displayName} (QA mode on)` : `Account: ${displayName}`}
-      qqqId="button-account"
-      triggerClassName="gap-1 px-1"
-      // declared links can make the menu taller than a phone: it scrolls within the space it has
-      menuClassName="max-h-[var(--radix-popover-content-available-height)] overflow-y-auto"
-      trigger={(
-        <>
-          <span className="relative">
-            {avatar}
-            {/* QA mode shows as a dot on the avatar; its name is in the button's label */}
-            {qaMode && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-card bg-amber-500" aria-hidden="true" data-qqq-id="qa-mode-dot" />}
-          </span>
-          <ChevronDown className="hidden h-4 w-4 text-muted-foreground min-[1440px]:block" aria-hidden="true" />
-        </>
-      )}
-    >
-      {(close) => <AccountMenuItems displayName={displayName} userEmail={userEmail} logout={logout} close={close} compactItems={compactItems} />}
-    </HeaderMenu>
+    <>
+      <HeaderMenu
+        label={qaMode ? `Account: ${displayName} (QA mode on)` : `Account: ${displayName}`}
+        qqqId="button-account"
+        triggerClassName="gap-1 px-1"
+        // declared links can make the menu taller than a phone: it scrolls within the space it has
+        menuClassName="max-h-[var(--radix-popover-content-available-height)] overflow-y-auto"
+        trigger={(
+          <>
+            <span className="relative">
+              {avatar}
+              {/* QA mode shows as a dot on the avatar; its name is in the button's label */}
+              {qaMode && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-card bg-amber-500" aria-hidden="true" data-qqq-id="qa-mode-dot" />}
+            </span>
+            <ChevronDown className="hidden h-4 w-4 text-muted-foreground min-[1440px]:block" aria-hidden="true" />
+          </>
+        )}
+      >
+        {(close) => (
+          <AccountMenuItems displayName={displayName} userEmail={userEmail} logout={logout} close={close} compactItems={compactItems}
+            aboutLabel={`About ${appName ?? ABOUT_FALLBACK_NAME}`} release={build.release} onAbout={() => setAboutOpen(true)} />
+        )}
+      </HeaderMenu>
+      {/* opened once the menu has closed and focus is back on the account button, where it returns on close */}
+      <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} appName={appName} build={build} />
+    </>
   )
 }
 
@@ -105,12 +120,18 @@ export function AccountMenu({ userName, userEmail, logout, compactItems }: Accou
  * @param props - Component properties.
  * @returns The items.
  */
-function AccountMenuItems({ displayName, userEmail, logout, close, compactItems }: {
+function AccountMenuItems({ displayName, userEmail, logout, close, compactItems, aboutLabel, release, onAbout }: {
   displayName: string
   userEmail?: string
   logout?: () => void
   close: (then?: () => void) => void
   compactItems?: (close: (then?: () => void) => void) => React.ReactNode
+  /** The About item's text ("About Acme Orders"). */
+  aboutLabel: string
+  /** The release the server reports, shown under the About item when known. */
+  release?: string
+  /** Opens the About dialog. */
+  onAbout: () => void
 }) {
   const { theme, isDarkMode, setDarkMode } = useTheme()
   const metadata = useMetaData()
@@ -206,6 +227,16 @@ function AccountMenuItems({ displayName, userEmail, logout, close, compactItems 
           ))}
         </div>
       ))}
+      {/* after declared links, a separator keeps About from reading as one of them */}
+      {linkGroups.length > 0 && <HeaderMenuSeparator />}
+      {/* Which release is running: named here, with the build details one step away */}
+      <button type="button" role="menuitem" onClick={() => close(onAbout)} className={HEADER_MENU_ITEM_CLASS} data-qqq-id="menu-item-about">
+        <Info className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate">{aboutLabel}</span>
+          {release && <span className="block truncate text-xs font-normal text-muted-foreground" data-qqq-id="menu-item-about-release">{release}</span>}
+        </span>
+      </button>
       {logout && (
         <>
           <HeaderMenuSeparator />

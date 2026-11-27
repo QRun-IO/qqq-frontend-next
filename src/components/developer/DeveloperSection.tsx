@@ -126,9 +126,10 @@ export function StatusBadge({ label, tone = 'INFO' }: { label: string; tone?: De
  * @param props.text - What to copy.
  * @param props.label - Accessible label (default "Copy").
  * @param props.caption - Visible text (default "Copy"); set it when a row has more than one copy button.
+ * @param props.qqqId - `data-qqq-id` of the button (default `button-dev-copy`).
  * @returns The button.
  */
-export function CopyButton({ text, label = 'Copy', caption = 'Copy' }: { text: string; label?: string; caption?: string }) {
+export function CopyButton({ text, label = 'Copy', caption = 'Copy', qqqId = 'button-dev-copy' }: { text: string; label?: string; caption?: string; qqqId?: string }) {
   const [copied, setCopied] = useState(false)
   useEffect(() => {
     if (!copied) return
@@ -144,7 +145,7 @@ export function CopyButton({ text, label = 'Copy', caption = 'Copy' }: { text: s
       aria-label={copied ? `${label}: copied` : label}
       title={label}
       className="inline-flex items-center gap-1 rounded-md border border-input bg-card px-2 py-1 text-xs font-medium text-foreground hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      data-qqq-id="button-dev-copy"
+      data-qqq-id={qqqId}
     >
       {copied ? <Check className="h-3.5 w-3.5 text-green-600" aria-hidden="true" /> : <ClipboardCopy className="h-3.5 w-3.5" aria-hidden="true" />}
       {copied ? 'Copied' : caption}

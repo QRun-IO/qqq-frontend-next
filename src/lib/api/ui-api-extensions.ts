@@ -117,6 +117,15 @@ export function useUiApiExtensionInstalled(name: string, enabled = true): boolea
   return enabled && !isError && Boolean(data?.extensions.some((extension) => extension?.name === name))
 }
 
+/** Observes the server's UI API version through the shared discovery query.
+ * @param enabled - Whether discovery is enabled.
+ * @returns The version the server reported; undefined while loading, disabled, after a failure, or for a server that predates `GET /version`.
+ */
+export function useUiApiVersion(enabled = true): string | undefined {
+  const { data, isError } = useQuery({ queryKey: UI_API_VERSION_QUERY_KEY, queryFn: loadVersion, enabled, staleTime: Infinity, retry: false })
+  return enabled && !isError && data && !data.preSemver && data.apiVersion ? data.apiVersion : undefined
+}
+
 /** Observes a core capability using the shared server discovery query.
  * @param name - Feature name from the version response.
  * @returns Whether the server advertises the feature.
