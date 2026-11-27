@@ -26,7 +26,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-
+import dynamic from 'next/dynamic'
 import { useQuery } from '@tanstack/react-query'
 
 import type { QAppTreeNode, QInstance, QProcessMetaData } from '@/types'
@@ -48,8 +48,13 @@ import { HelpIcon } from '@/components/help/HelpIcon'
 import { StepWizard } from './StepWizard'
 import { ProcessCancelDialog } from './ProcessCancelDialog'
 import { ProcessErrorState } from './ProcessErrorState'
-import { ProcessResultStep } from './ProcessResultStep'
+import { ProcessResultStep, ProcessSecretNotice } from './ProcessResultStep'
 import { ProcessStepScreen } from './ProcessStepScreen'
+
+const OneTimeSecretDialog = dynamic(
+  () => import('@/components/preferences/PreferenceActions').then((module) => module.OneTimeSecretDialog),
+  { ssr: false }
+)
 
 /**
  * Props for the {@link ProcessRun} component.
@@ -171,7 +176,7 @@ export function ProcessRun({
   }), [initialRequest, initialValues, processMetaData.tableName])
   const boundsMessage = useMemo(() => inputRecordBoundsMessage(processMetaData, request), [processMetaData, request])
 
-  const { state, start, submit, back, cancel } = useProcess(processName, processMetaData, request)
+  const { state, oneTimeSecrets, clearOneTimeSecrets, start, submit, back, cancel } = useProcess(processName, processMetaData, request)
   const [confirmCancel, setConfirmCancel] = useState(false)
   const [jobSubmitting, setJobSubmitting] = useState(false)
   const [jobError, setJobError] = useState<string | null>(null)
@@ -268,6 +273,13 @@ export function ProcessRun({
         {children}
       </div>
       <ProcessCancelDialog open={confirmCancel} onOpenChange={setConfirmCancel} onConfirm={() => { void cancelAndLeave() }} />
+      {(state.phase === 'complete' || state.phase === 'step') && oneTimeSecrets.length > 0 && (
+        <OneTimeSecretDialog
+          secrets={oneTimeSecrets}
+          onClose={clearOneTimeSecrets}
+          onReturnFocus={() => containerRef.current?.querySelector<HTMLElement>('[data-qqq-id="process-result-heading"], [data-qqq-id="process-step-heading"]')?.focus()}
+        />
+      )}
     </div>
   )
 
@@ -376,6 +388,7 @@ export function ProcessRun({
         onCancel={() => setConfirmCancel(true)}
         onReturn={leave}
       />
+      <ProcessSecretNotice values={state.values} />
     </>
   )
 }

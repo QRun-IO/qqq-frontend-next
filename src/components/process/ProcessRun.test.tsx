@@ -41,7 +41,7 @@ vi.mock('@/lib/api/processes', async (importOriginal) => ({
 vi.mock('@/lib/api/metadata', () => ({ loadMetaData: vi.fn().mockResolvedValue({ apps: {}, appTree: [] }) }))
 vi.mock('@/lib/hooks/use-metadata', () => ({ useTableMetaData: () => ({ data: undefined }), useMetaData: () => ({ data: undefined }) }))
 vi.mock('@/lib/hooks/use-process', () => ({
-  useProcess: () => ({ state: processState.current, start: vi.fn(), submit: vi.fn(), back: vi.fn(), cancel: vi.fn() }),
+  useProcess: () => ({ state: processState.current, oneTimeSecrets: [], clearOneTimeSecrets: vi.fn(), start: vi.fn(), submit: vi.fn(), back: vi.fn(), cancel: vi.fn() }),
 }))
 
 vi.mock('@/components/jobs/JobDetailView', () => ({ JobDetailView: ({ jobId }: { jobId: number }) => <div data-testid="durable-live">{jobId}</div> }))
