@@ -191,12 +191,31 @@ export async function buildAuthorizationUrl(authMeta: QAuthenticationMetaData, c
 }
 
 /**
- * Stores a new PKCE attempt and sends the browser to the identity provider.
+ * sessionStorage key holding the terminal user code an authorization attempt approves.
+ * Present only while a terminal login (`/terminal-login`) is at the identity provider: the
+ * callback then completes the terminal's sign-in instead of signing this browser in.
+ */
+export const TERMINAL_LOGIN_STORAGE_KEY = 'qqq_terminal_login_code'
+
+/** Options for {@link startAuthorizationRedirect}. */
+export interface AuthorizationRedirectOptions {
+  /**
+   * The terminal user code this attempt approves. Every attempt sets or clears it, so an
+   * abandoned terminal approval never turns a later browser sign-in into a terminal one.
+   */
+  terminalLoginCode?: string
+}
+
+/**
+ * Stores a new PKCE attempt and sends the browser to the identity provider. The provider
+ * redirects back to the registered redirect URI (`/token`, or `/` for AUTH_0) with the
+ * same client id whether the attempt signs this browser in or approves a terminal login.
  *
  * @param authMeta - Backend authentication metadata (OAUTH2 or AUTH_0).
  * @param returnTo - Validated in-app path to return to after sign-in.
+ * @param options - Optional terminal login the attempt approves.
  */
-export async function startAuthorizationRedirect(authMeta: QAuthenticationMetaData, returnTo: string): Promise<void> {
+export async function startAuthorizationRedirect(authMeta: QAuthenticationMetaData, returnTo: string, options: AuthorizationRedirectOptions = {}): Promise<void> {
   const verifier = generateCodeVerifier()
   const state = generateState()
   const url = await buildAuthorizationUrl(authMeta, await generateCodeChallenge(verifier), state)
@@ -205,6 +224,8 @@ export async function startAuthorizationRedirect(authMeta: QAuthenticationMetaDa
   sessionStorage.setItem(PKCE_STORAGE.state, state)
   sessionStorage.setItem(PKCE_STORAGE.returnTo, returnTo)
   sessionStorage.setItem(PKCE_STORAGE.redirectUri, redirectUri(authMeta))
+  if (options.terminalLoginCode) sessionStorage.setItem(TERMINAL_LOGIN_STORAGE_KEY, options.terminalLoginCode)
+  else sessionStorage.removeItem(TERMINAL_LOGIN_STORAGE_KEY)
   window.location.assign(url)
 }
 

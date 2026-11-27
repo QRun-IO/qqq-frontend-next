@@ -36,11 +36,15 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || '/qqq/v1'
  * Whether a request URL is a session endpoint whose 401 means "sign-in denied"
  * rather than "the current session expired".
  *
+ * The terminal login calls a signed-out browser makes (`lookup`, `complete`, `deny`) are
+ * included: a 401 from them concerns the terminal's sign-in, never this browser's session,
+ * which must be left untouched.
+ *
  * @param url - The request URL (relative to its base URL).
- * @returns True for `/manageSession` and `/logout`.
+ * @returns True for `/manageSession`, `/logout` and the signed-out terminal login calls.
  */
 export function isSessionEndpoint(url: string | undefined): boolean {
-  return Boolean(url && /(^|\/)(manageSession|logout)(\?|$)/.test(url))
+  return Boolean(url && /(^|\/)(manageSession|logout|terminalLogin\/(lookup|complete|deny))(\?|$)/.test(url))
 }
 
 /**
