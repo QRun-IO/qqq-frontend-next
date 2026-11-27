@@ -23,10 +23,18 @@
 import React, { useEffect, useRef } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 
+import { getAuthenticationMetaData } from '@/lib/api/auth'
 import { useAuth } from '@/lib/auth/use-auth'
 import { saveProviderError } from '@/lib/auth/callback-errors'
 import { PKCE_STORAGE } from '@/lib/auth/oidc'
 import { safeReturnTo } from '@/lib/auth/return-to'
+import {
+  clearTerminalLoginAttempt,
+  completeTerminalLoginCallback,
+  pendingTerminalLoginCode,
+  terminalLoginResultPath,
+} from '@/lib/auth/terminal-login'
+import { getErrorMessage } from '@/lib/utils/error-utils'
 
 /**
  * Inner callback handler — reads `code`, `state`, and `error` from search params,
@@ -48,6 +56,29 @@ export default function CallbackContent() {
     const code = searchParams.get('code')
     const state = searchParams.get('state')
     const error = searchParams.get('error')
+
+    // A terminal (CLI / TUI) login approval: complete the terminal's sign-in only. This
+    // browser's session, stored user and session hint are left exactly as they were.
+    const terminalCode = pendingTerminalLoginCode()
+    if (terminalCode) {
+      const toTerminalResult = (message: string) => router.replace(terminalLoginResultPath({ error: message }))
+      if (error || !code || !state) {
+        const valid = Boolean(state) && state === sessionStorage.getItem(PKCE_STORAGE.state)
+        clearTerminalLoginAttempt()
+        toTerminalResult(error && valid ? (searchParams.get('error_description') || error) : 'The identity provider did not complete the sign-in.')
+        return
+      }
+      getAuthenticationMetaData()
+        .then((metadata) => completeTerminalLoginCallback({ userCode: terminalCode, code, state, metadata }))
+        .then(() => router.replace(terminalLoginResultPath({ done: 'approved' })))
+        .catch((err: unknown) => {
+          console.warn('[Callback] Terminal sign-in could not be completed:', err instanceof Error ? err.message : err)
+          clearTerminalLoginAttempt()
+          toTerminalResult(getErrorMessage(err, 'The terminal sign-in could not be completed.'))
+        })
+      return
+    }
+
     const returnTo = safeReturnTo(sessionStorage.getItem(PKCE_STORAGE.returnTo))
     const toLogin = (reason: string) => {
       sessionStorage.removeItem(PKCE_STORAGE.verifier)

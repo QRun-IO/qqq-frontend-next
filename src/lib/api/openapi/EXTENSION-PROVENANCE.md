@@ -57,3 +57,24 @@ Verification: 28 tests passed across `ui-api-contract.test.ts`,
 `pdf-preview.test.ts`, `scripting.test.ts`, and `attachment-download.test.ts`.
 Scoped ESLint and the repository's `pnpm typecheck` also passed. Full frontend
 production and suite verification remain separate parent-coordinated gates.
+
+# Terminal login contract
+
+Vendored 2026-11-27 from the QQQ core terminal login candidate (UI API 1.13.0,
+`qqq-middleware-javalin/src/main/resources/openapi/v1/openapi.yaml`, generated from
+`TerminalLoginSpecsV1`). Terminal login is core QQQ, not an optional extension: this
+document carries only the four operations the Next UI calls (`lookup`, `complete`,
+`approve`, `deny`) and the schemas they reference, until `qqq-v1.json` is re-vendored
+from a released 1.13.0 server. Delete it then.
+
+| Document | Source | Operations |
+| --- | --- | --- |
+| `extensions/terminal-login.json` | `openapi/v1/openapi.yaml` paths `/qqq/v1/terminalLogin/{lookup,complete,approve,deny}` | 4 |
+
+Converted without schema modification with the installed `yaml@2.9.1` parser and
+`JSON.stringify(model, null, 2) + '\n'`.
+
+| Input/output | SHA-256 |
+| --- | --- |
+| Source openapi.yaml | `4E00D6984AD2E1D171C98D2092B86C93639C8AF442926D5F764486568184E3F2` |
+| `extensions/terminal-login.json` | `9EF83A16A20367C50688C02277D0B11BE07C1A436794E11C430E3CE26996960C` |

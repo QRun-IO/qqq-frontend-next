@@ -1,0 +1,534 @@
+{
+  "components": {
+    "schemas": {
+      "BasicErrorResponseV1": {
+        "description": "The error body of every UI API operation (core and extensions).",
+        "properties": {
+          "error": {
+            "description": "The error message (the same as message; kept for clients of UI API 1.0 to 1.5).",
+            "type": "string"
+          },
+          "code": {
+            "description": "A stable, machine-readable code. Well-known values: BAD_REQUEST (400), UNAUTHENTICATED (401),\nPERMISSION_DENIED (403), NOT_FOUND (404), CONFLICT (409), RATE_LIMITED (429), INTERNAL_ERROR (500),\nERROR (other). Extensions may add codes; treat an unknown code by the HTTP status. Since 1.6.0.",
+            "type": "string"
+          },
+          "message": {
+            "description": "A message to show the user. Since 1.6.0.",
+            "type": "string"
+          },
+          "fieldErrors": {
+            "description": "Errors about particular request fields, when known. Since 1.6.0.",
+            "items": {
+              "properties": {
+                "field": {
+                  "description": "The field (or parameter) name.",
+                  "type": "string"
+                },
+                "message": {
+                  "description": "The error about that field.",
+                  "type": "string"
+                },
+                "code": {
+                  "description": "An optional machine-readable code, e.g. REQUIRED, TOO_LONG, PATTERN.",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "traceId": {
+            "description": "Identifies this request in the server logs (also the X-QQQ-Trace-Id response header); quote it when reporting a problem. Since 1.6.0.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "TerminalLoginCompleteRequestV1": {
+        "description": "A fresh sign-in that approves a terminal login.",
+        "properties": {
+          "userCode": {
+            "description": "The user code, XXXX-XXXX.",
+            "type": "string"
+          },
+          "code": {
+            "description": "OAUTH2: the authorization code.",
+            "type": "string"
+          },
+          "codeVerifier": {
+            "description": "OAUTH2: the PKCE code verifier that goes with code.",
+            "type": "string"
+          },
+          "redirectUri": {
+            "description": "OAUTH2: the redirect URI the code was issued to.",
+            "type": "string"
+          },
+          "accessToken": {
+            "description": "AUTH_0: the access token.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "TerminalLoginLookupResponseV1": {
+        "description": "A pending terminal login.",
+        "properties": {
+          "status": {
+            "description": "Always PENDING.",
+            "enum": [
+              "PENDING"
+            ],
+            "type": "string"
+          },
+          "userCode": {
+            "description": "The user code, XXXX-XXXX.",
+            "type": "string"
+          },
+          "clientName": {
+            "description": "Name of the terminal application, when it gave one.",
+            "type": "string"
+          },
+          "clientHost": {
+            "description": "Host name of the terminal, when it gave one.",
+            "type": "string"
+          },
+          "clientChannel": {
+            "description": "The terminal's client channel (X-QQQ-Client), when it sent one.",
+            "type": "string"
+          },
+          "expiresIn": {
+            "description": "Seconds until the login expires.",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "TerminalLoginStatusResponseV1": {
+        "description": "A terminal login's status.",
+        "properties": {
+          "status": {
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "DENIED",
+              "EXPIRED"
+            ],
+            "type": "string"
+          },
+          "interval": {
+            "description": "PENDING polls: seconds to wait before polling again.",
+            "type": "integer"
+          },
+          "authType": {
+            "description": "APPROVED polls: the authentication type (e.g. OAUTH2, AUTH_0, TABLE_BASED).",
+            "type": "string"
+          },
+          "sessionUUID": {
+            "description": "APPROVED polls: the terminal's new session; send it as Authorization: Bearer {sessionUUID}.",
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/TerminalLoginUserV1"
+          }
+        },
+        "type": "object"
+      },
+      "TerminalLoginUserCodeRequestV1": {
+        "description": "A terminal login, by its user code.",
+        "properties": {
+          "userCode": {
+            "description": "The user code, XXXX-XXXX.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "TerminalLoginUserV1": {
+        "description": "The signed-in user (only what is known).",
+        "properties": {
+          "name": {
+            "description": "Full name.",
+            "type": "string"
+          },
+          "email": {
+            "description": "Email address.",
+            "type": "string"
+          },
+          "username": {
+            "description": "User name.",
+            "type": "string"
+          },
+          "displayName": {
+            "description": "Name to display.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "contact": {
+      "email": "contact@kingsrook.com"
+    },
+    "description": "Terminal (CLI / TUI) login: the browser half the Next UI calls (QQQ core, UI API 1.13.0)",
+    "title": "QQQ Middleware API extension: terminal-login",
+    "version": "1.0.0"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/qqq/v1/terminalLogin/lookup": {
+      "get": {
+        "description": "The pending terminal login with this user code (case, spaces and hyphens ignored): the terminal's name,\nhost and client channel, for the user to confirm before approving.  404 when the code is unknown, no\nlonger pending or expired; repeated misses are refused (429).  Never returns the poll token or a\nsession.  Unauthenticated; never cached.  Since 1.13.0.",
+        "operationId": "getTerminalLoginLookup",
+        "parameters": [
+          {
+            "description": "The user code, XXXX-XXXX.",
+            "example": "ABCD-EFGH",
+            "in": "query",
+            "name": "userCode",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerminalLoginLookupResponseV1"
+                }
+              }
+            },
+            "description": "The pending login."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BasicErrorResponseV1"
+                }
+              }
+            },
+            "description": "Bad request: a parameter or the body is invalid (code BAD_REQUEST); fieldErrors may name the fields."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BasicErrorResponseV1"
+                }
+              }
+            },
+            "description": "No pending login has this code (or terminal login is not enabled)."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BasicErrorResponseV1"
+                }
+              }
+            },
+            "description": "Conflict with the current state, e.g. an edit conflict or an invalid transition (code CONFLICT)."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BasicErrorResponseV1"
+                }
+              }
+            },
+            "description": "Too many requests or failed lookups from this client."
+          }
+        },
+        "summary": "Look up a terminal login",
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
+    "/qqq/v1/terminalLogin/complete": {
+      "post": {
+        "description": "Approves the pending terminal login with this user code using a fresh sign-in by the browser: for\n`OAUTH2` an authorization `code` with its PKCE `codeVerifier` and the `redirectUri` it was issued to (the\nweb client's own redirect URI: no other is needed); for `AUTH_0` an `accessToken`.  The server creates a\nnew, independent session for the terminal (with its own stored session and, for OAUTH2, its own refresh\ntoken) and sets no cookie, so the browser's own session is untouched.  Other authentication types use\nPOST /terminalLogin/approve.  400 for a bad payload, 401 when the provider refuses the credentials, 404\nwhen the code is unknown, no longer pending or expired.  Unauthenticated; never cached.  Since 1.13.0.",
+        "operationId": "postTerminalLoginComplete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TerminalLoginCompleteRequestV1"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerminalLoginStatusResponseV1"
+                }
+              }
+            },
+            "description": "The login is approved: status APPROVED and the signed-in user."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BasicErrorResponseV1"
+                }
+              }
+            },
+            "description": "Bad payload, or this authentication type approves with POST /terminalLogin/approve."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BasicErrorResponseV1"
+                }
+              }
+            },
+            "description": "The identity provider refused the credentials."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BasicErrorResponseV1"
+                }
+              }
+            },
+            "description": "No pending login has this code (or terminal login is not enabled)."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BasicErrorResponseV1"
+                }
+              }
+            },
+            "description": "Conflict with the current state, e.g. an edit conflict or an invalid transition (code CONFLICT)."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BasicErrorResponseV1"
+                }
+              }
+            },
+            "description": "Too many requests from this client."
+          }
+        },
+        "summary": "Complete a terminal login",
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
+    "/qqq/v1/terminalLogin/approve": {
+      "post": {
+        "description": "Approves the pending terminal login with this user code for the signed-in user, creating a new,\nindependent session for the terminal (its own session id; for OAUTH2 and AUTH_0 its own stored session\nwith the user's identity and access token, never the browser's refresh token), so signing the terminal\nout never signs the browser out.  Requires the request header `X-QQQ-Terminal-Approve: 1` (403 without\nit), which a cross-site form cannot send.  For dashboards other than the Next UI, and for MOCK,\nFULLY_ANONYMOUS and TABLE_BASED authentication.  404 when the code is unknown, no longer pending or\nexpired.  Never cached.  Since 1.13.0.",
+        "operationId": "postTerminalLoginApprove",
+        "parameters": [
+          {
+            "description": "Must be 1 (CSRF protection).",
+            "in": "header",
+            "name": "X-QQQ-Terminal-Approve",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TerminalLoginUserCodeRequestV1"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerminalLoginStatusResponseV1"
+                }
+              }
+            },
+            "description": "The login is approved: status APPROVED and the signed-in user."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BasicErrorResponseV1"
+                }
+              }
+            },
+            "description": "Bad payload."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BasicErrorResponseV1"
+                }
+              }
+            },
+            "description": "Not signed in, or this session cannot approve a terminal login."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BasicErrorResponseV1"
+                }
+              }
+            },
+            "description": "Missing X-QQQ-Terminal-Approve: 1."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BasicErrorResponseV1"
+                }
+              }
+            },
+            "description": "No pending login has this code (or terminal login is not enabled)."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BasicErrorResponseV1"
+                }
+              }
+            },
+            "description": "Conflict with the current state, e.g. an edit conflict or an invalid transition (code CONFLICT)."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BasicErrorResponseV1"
+                }
+              }
+            },
+            "description": "Too many requests from this client."
+          }
+        },
+        "security": [
+          {
+            "sessionUuidCookie": [
+              "N/A"
+            ]
+          },
+          {
+            "bearerAuth": [
+              "N/A"
+            ]
+          },
+          {
+            "oauth2": [
+              "openid",
+              "profile",
+              "email"
+            ]
+          }
+        ],
+        "summary": "Approve a terminal login",
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
+    "/qqq/v1/terminalLogin/deny": {
+      "post": {
+        "description": "Refuses the pending terminal login with this user code: its next poll answers DENIED.  404 when the code\nis unknown, no longer pending or expired.  Unauthenticated; never cached.  Since 1.13.0.",
+        "operationId": "postTerminalLoginDeny",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TerminalLoginUserCodeRequestV1"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerminalLoginStatusResponseV1"
+                }
+              }
+            },
+            "description": "The login is denied: status DENIED."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BasicErrorResponseV1"
+                }
+              }
+            },
+            "description": "Bad payload."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BasicErrorResponseV1"
+                }
+              }
+            },
+            "description": "No pending login has this code (or terminal login is not enabled)."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BasicErrorResponseV1"
+                }
+              }
+            },
+            "description": "Conflict with the current state, e.g. an edit conflict or an invalid transition (code CONFLICT)."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BasicErrorResponseV1"
+                }
+              }
+            },
+            "description": "Too many requests from this client."
+          }
+        },
+        "summary": "Deny a terminal login",
+        "tags": [
+          "Authentication"
+        ]
+      }
+    }
+  }
+}

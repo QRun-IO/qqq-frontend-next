@@ -112,6 +112,11 @@ describe('APIClient', () => {
     expect(isSessionEndpoint('/metaData')).toBe(false)
     expect(isSessionEndpoint('/data/manageSessions')).toBe(false)
     expect(isSessionEndpoint(undefined)).toBe(false)
+    expect(isSessionEndpoint('/terminalLogin/lookup')).toBe(true)
+    expect(isSessionEndpoint('/terminalLogin/complete')).toBe(true)
+    expect(isSessionEndpoint('/terminalLogin/deny')).toBe(true)
+    // approve uses the browser's own session: its 401 means that session expired
+    expect(isSessionEndpoint('/terminalLogin/approve')).toBe(false)
   })
 
   it('reports the backend error message and the expired-session callback (QRun-IO/qqq#673)', async () => {
