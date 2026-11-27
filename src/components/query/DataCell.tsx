@@ -33,6 +33,7 @@ import { chipStyle, CHIP_COLOR_CLASSES, fileDownload, linkTarget, tooltipText } 
 import { DateTimeText } from '@/components/ui/DateTimeText'
 import { filePreview } from '@/lib/utils/file-preview'
 import { FileThumbnail } from '@/components/preview/FileThumbnail'
+import { MetadataIcon } from '@/components/layout/MetadataIcon'
 
 /**
  * Props for the DataCell component.
@@ -47,6 +48,8 @@ interface DataCellProps {
   displayValue: string | undefined
   /** The full parent record, used by adornments such as ERROR to access `record.errors`. */
   record: QRecord
+  /** Set for a cell of an exposed-join column, whose values are keyed `joinTable.field`. */
+  joinTableName?: string
 }
 
 /**
@@ -60,7 +63,7 @@ interface DataCellProps {
  * @param props - Component properties.
  * @returns The rendered cell element.
  */
-export function DataCell({ field, value, displayValue, record, tableMetaData }: DataCellProps) {
+export function DataCell({ field, value, displayValue, record, tableMetaData, joinTableName }: DataCellProps) {
   if (isRestricted(field)) return <RestrictedValue field={field} record={{ ...record, values: { ...record.values, [field.name]: value }, displayValues: { ...record.displayValues, [field.name]: displayValue ?? String(value ?? '') } }} table={tableMetaData} />
   const display = displayValue ?? (value != null ? String(value) : '')
 
@@ -72,7 +75,7 @@ export function DataCell({ field, value, displayValue, record, tableMetaData }: 
   for (const adornment of field.adornments ?? []) {
     switch (adornment.type) {
       case 'LINK': {
-        const target = linkTarget(field, record)
+        const target = linkTarget(field, record, joinTableName)
         if (target?.kind === 'record') {
           return (
             <Link
@@ -104,13 +107,15 @@ export function DataCell({ field, value, displayValue, record, tableMetaData }: 
 
       case 'CHIP': {
         if (!display) break
-        const { color } = chipStyle(field, value)
+        const { color, icon } = chipStyle(field, value)
         return (
           <span
-            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${CHIP_COLOR_CLASSES[color]}`}
+            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium ${CHIP_COLOR_CLASSES[color]}`}
             data-qqq-id={`grid-cell-${field.name}`}
             data-chip-color={color}
+            data-chip-icon={icon}
           >
+            {icon && <MetadataIcon iconName={icon} className="h-3.5 w-3.5" />}
             {display}
           </span>
         )

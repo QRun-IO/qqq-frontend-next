@@ -39,6 +39,7 @@ import type { RecordShare, ShareableTableMetaData, ShareScope } from '@/lib/api/
 import { useQContext } from '@/lib/context/q-context'
 import { cn } from '@/lib/utils/cn'
 import { PossibleValueSelect } from '@/components/forms/PossibleValueSelect'
+import { useRestoreFocus } from '@/lib/hooks/use-restore-focus'
 
 /** Scopes offered when sharing. */
 const SCOPES: Array<{ id: ShareScope; label: string }> = [
@@ -161,6 +162,9 @@ export function ShareDialog({ tableMetaData, record, sharing, onClose }: ShareDi
 
   const title = `Share ${tableMetaData.label}: ${record.recordLabel ?? String(recordId)}`
 
+  // state-controlled dialog: focus returns to what opened it (QRun-IO/qqq#682)
+  const restoreFocus = useRestoreFocus(true)
+
   return (
     <DialogPrimitive.Root open onOpenChange={(next) => { if (!next) onClose() }}>
       <DialogPrimitive.Portal>
@@ -168,6 +172,7 @@ export function ShareDialog({ tableMetaData, record, sharing, onClose }: ShareDi
         <DialogPrimitive.Content
           className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-card p-6 shadow-lg focus:outline-none"
           data-qqq-id="dialog-share"
+          onCloseAutoFocus={restoreFocus}
           onInteractOutside={(event) => event.preventDefault()}
         >
           <div className="flex items-start justify-between gap-4">

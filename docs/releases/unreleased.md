@@ -51,3 +51,14 @@
 None yet.
 
 Final 1.0 remains held for real-application soak and explicit owner approval under [#712](https://github.com/QRun-IO/qqq/issues/712). This work does not authorize a QQQ 4.1 release. See the [testing-period policy](1.0-testing.md) and [issue lifecycle](../ISSUE-TRACKING.md).
+
+- **Next UI 1.0 bug batch** (qqq#1031, #677, #681, #684, #691, #719, #731, #782, #682, #685, #1029; #761, #657, #776, #778, #779 and #1002 were already fixed on main and gain regression tests where they had none):
+  - **A LONG above 2^53 is edited and saved exactly.** The API client turned every response through `JSON.parse`, which rounds such a value to the nearest double, so the edit form prefilled and then saved a different number. Integer literals a double cannot hold are now read as strings of their exact digits; the form already kept LONG as text and sent it unchanged.
+  - **A CHIP's `icon.<value>` shows in the grid**, as it does in the record view. A possible-value cell of an exposed join links to the related record by its `joinTable.field` key (a same-named base field no longer decides the target).
+  - **Section help of a T1 or untiered section shows in the record header** in the default tabs view, beside the section's name. The list view keeps it on the section heading.
+  - **A possible-value quick filter reads by label** (`Owner: Casey Sample`), not by id (`Owner: 2`), when it comes from a link or a saved view.
+  - **The theme's `iconStyle` is applied.** The icons are stroke glyphs, so `outlined` draws a lighter line, `sharp` square corners, `filled` and `two-tone` tint the shapes, and `rounded` is the glyphs' own look.
+  - **The last process step's primary button is `button-submit`** (Material's hook), and the others stay `button-next`.
+  - **The developer view asks for ESB data only when the backend declares the `esb` extension.** A backend without the qqq-esb module no longer sees a failed request and a console error on each visit.
+  - **Dialogs opened by state return focus to what opened them** (column statistics, share, create-from-link, the variant picker and a record's child-create dialog), and a widget block's tooltip stays open when keyboard focus scrolls its trigger into view.
+  - **The mocked e2e axe check disables no rule.** `color-contrast`, `aria-input-field-name` and `scrollable-region-focusable` now run on every page that calls it. Only `color-contrast` reported violations (the other two are clean on those pages): the mocked brand accent `#6366f1` reads at 3.9 to 4.5:1 as text and as a button fill (the fixtures now use `#4f46e5`), the notification center dimmed read items with opacity (now a quiet background), search result field labels used `text-muted-foreground/80`, and the developer view's success badge used `text-green-700` on its tint (now `green-800`). jsdom still cannot run `color-contrast` in the unit tests; that stays documented in `tests/setup.ts`.

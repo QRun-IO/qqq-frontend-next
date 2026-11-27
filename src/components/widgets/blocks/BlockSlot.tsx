@@ -35,6 +35,7 @@ import { HelpContent } from '@/components/records/HelpContent'
 import { isPlainObject } from '../widget-types'
 import { TOUCH_LINK, widgetSlotHelp } from '../widget-utils'
 import { WidgetMetaDataContext } from '../widget-context'
+import { useFocusSafeTooltip } from '@/lib/hooks/use-focus-safe-tooltip'
 
 /**
  * Renders a nested composite (used for tooltips whose content is a composite).
@@ -111,6 +112,8 @@ export function BlockSlot({ block, slot, children, linkClassName }: BlockSlotPro
   const widgetMetaData = useContext(WidgetMetaDataContext)
   const helpHelpActive = useHelpHelpActive()
   const descriptionId = useId()
+  // keyboard focus opens the tooltip even when the focus scroll would close it (QRun-IO/qqq#685)
+  const tooltipState = useFocusSafeTooltip()
   const { link, tooltip } = resolveSlot(block, slot)
   const slotAttribute = slot || 'block'
 
@@ -152,8 +155,9 @@ export function BlockSlot({ block, slot, children, linkClassName }: BlockSlotPro
       {title && <span id={descriptionId} hidden>{title}</span>}
       {!title && help && <span id={descriptionId} hidden><HelpContent helpContent={help} /></span>}
       <TooltipPrimitive.Provider delayDuration={200}>
-        <TooltipPrimitive.Root>
-          <TooltipPrimitive.Trigger asChild>{content}</TooltipPrimitive.Trigger>
+        <TooltipPrimitive.Root open={tooltipState.open} onOpenChange={tooltipState.onOpenChange}>
+          <TooltipPrimitive.Trigger asChild onFocus={tooltipState.onFocus} onBlur={tooltipState.onBlur} onKeyDown={tooltipState.onKeyDown}
+            onPointerDown={tooltipState.onPointerDown} onClick={tooltipState.onClick}>{content}</TooltipPrimitive.Trigger>
           <TooltipPrimitive.Portal>
             <TooltipPrimitive.Content
               side={tooltipSide(tooltip?.placement)}

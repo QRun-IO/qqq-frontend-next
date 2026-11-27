@@ -255,6 +255,14 @@ describe('useAppTreeRoutes', () => {
     expect(navTargets.map((target) => target.key)).toEqual(['app', 'shown'])
   })
 
+  it('labels an app that is outside the app tree, so a phone header never shows its name (QRun-IO/qqq#779)', () => {
+    const metaData = makeMetaData([{ name: 'a', label: 'A', type: 'APP', children: [] }])
+    metaData.apps = { a: { name: 'a', label: 'A' } as QInstance['apps'][string], hiddenApp: { name: 'hiddenApp', label: 'Hidden App' } as QInstance['apps'][string] }
+    const { pathToLabelMap, navTargets } = buildRouteMap(metaData)
+    expect(pathToLabelMap['/app/hiddenApp']).toBe('Hidden App')
+    expect(navTargets.map((target) => target.key)).toEqual(['a'])
+  })
+
   it('labels the fixed dashboard pages', () => {
     const { pathToLabelMap } = buildRouteMap(makeMetaData([{ name: 'a', label: 'A', type: 'APP', children: [] }]))
     expect(pathToLabelMap['/app']).toBe('Dashboard')

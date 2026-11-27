@@ -315,9 +315,10 @@ export function buildRouteMap(metaData: QInstance | undefined): RouteMap {
   // A user with no permitted apps still gets the Dashboard entry (which explains the situation)
   const appRoutes = visit(metaData.appTree ?? [], [])
 
-  // Tables, processes and reports outside the app tree still open by direct link: name them by label too
+  // Tables, processes, reports and apps outside the app tree still open by direct link: name them by label too
+  // (never by their internal name, which the header would otherwise show instead)
   const objects: Array<[QAppNodeType, Record<string, { label?: string }> | undefined]> = [
-    ['TABLE', metaData.tables], ['PROCESS', metaData.processes], ['REPORT', metaData.reports],
+    ['TABLE', metaData.tables], ['PROCESS', metaData.processes], ['REPORT', metaData.reports], ['APP', metaData.apps],
   ]
   for (const [type, byName] of objects) {
     for (const [name, object] of Object.entries(byName ?? {})) {

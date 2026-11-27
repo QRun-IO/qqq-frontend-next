@@ -36,6 +36,7 @@ import { storedRecordVariantJson } from '@/lib/utils/table-variant'
 import { FieldValue } from './FieldValue'
 import { RecordHoverCard } from './RecordHoverCard'
 import { EntityForm } from '@/components/forms/EntityForm'
+import { useRestoreFocus } from '@/lib/hooks/use-restore-focus'
 
 interface AssociatedRecordsProps {
   association: QAssociation
@@ -335,6 +336,9 @@ function CreateChildRecordDialog({
     .filter((field) => !field.isHidden && field.isEditable && !Object.prototype.hasOwnProperty.call(fixedValues, field.name))
     .map((field) => field.name)
 
+  // state-controlled dialog: focus returns to what opened it (QRun-IO/qqq#682)
+  const restoreFocus = useRestoreFocus(open)
+
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
@@ -346,6 +350,7 @@ function CreateChildRecordDialog({
           )}
         />
         <DialogPrimitive.Content
+          onCloseAutoFocus={restoreFocus}
           className={cn(
             'fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2',
             'w-full max-w-xl max-h-[85vh] flex flex-col',

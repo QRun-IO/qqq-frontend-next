@@ -84,6 +84,13 @@ describe('parseMaterialTheme', () => {
 })
 
 describe('buildThemeStyle', () => {
+  it('draws metadata icons in the declared iconStyle (QRun-IO/qqq#719)', () => {
+    expect(buildThemeStyle({ iconStyle: 'outlined' }).css).toContain('body.qqq-themed svg[data-qqq-icon] { stroke-width: 1.5; }')
+    expect(buildThemeStyle({ iconStyle: 'sharp' }).css).toContain('stroke-linecap: square; stroke-linejoin: miter;')
+    expect(buildThemeStyle({ iconStyle: 'two-tone' }).css).toContain('fill: currentColor; fill-opacity: 0.2;')
+    expect(buildThemeStyle({ primaryColor: '#0f766e' }).css).not.toContain('svg[data-qqq-icon]')
+  })
+
   it('names the Material --qqq-* variables in kebab-case', () => {
     expect(toKebabCase('typographyH1FontSize')).toBe('typography-h1-font-size')
     expect(toKebabCase('sidebarBackgroundColor')).toBe('sidebar-background-color')

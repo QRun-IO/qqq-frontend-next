@@ -115,16 +115,19 @@ export type LinkTarget =
  *
  * @param field - Field metadata with a LINK adornment.
  * @param record - The record holding the value.
+ * @param joinTableName - Set for a column of an exposed join: its values are keyed `joinTable.field`,
+ *   not by the join table's own field name (a same-named base field would link to the wrong record).
  * @returns The link, or `null` when the value cannot be linked.
  */
-export function linkTarget(field: QFieldMetaData, record: QRecord): LinkTarget | null {
+export function linkTarget(field: QFieldMetaData, record: QRecord, joinTableName?: string): LinkTarget | null {
   const adornment = findAdornment(field, 'LINK')
-  const rawValue = record.values[field.name]
+  const keyOf = (name: string) => joinTableName ? `${joinTableName}.${name}` : name
+  const rawValue = record.values[keyOf(field.name)]
   if (!adornment || rawValue === null || rawValue === undefined || rawValue === '') return null
   const staticTable = adornmentString(field, 'LINK', 'toRecordFromTable')
-  const dynamicTable = adornment.values?.toRecordFromTableDynamic ? record.displayValues?.[`${field.name}:toRecordFromTableDynamic`] : undefined
+  const dynamicTable = adornment.values?.toRecordFromTableDynamic ? record.displayValues?.[`${keyOf(field.name)}:toRecordFromTableDynamic`] : undefined
   const tableField = adornmentString(field, 'LINK', 'toRecordFromTableField')
-  const tableValue = tableField ? record.values[tableField] : undefined
+  const tableValue = tableField ? record.values[keyOf(tableField)] : undefined
   const tableName = staticTable ?? (typeof dynamicTable === 'string' && dynamicTable ? dynamicTable : typeof tableValue === 'string' && tableValue ? tableValue : undefined)
   if (tableName) return { kind: 'record', tableName, primaryKey: String(rawValue) }
   if (adornment.values?.toRecordFromTableDynamic || tableField) return null

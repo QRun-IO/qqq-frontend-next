@@ -60,7 +60,7 @@ test.describe('Streamed ETL review and results (clonePeople)', () => {
     await expect(validate).toBeChecked()
     await expect(page.locator('[data-qqq-id="button-next"]')).toHaveText('Next')
     await skip.check()
-    await expect(page.locator('[data-qqq-id="button-next"]')).toHaveText('Submit')
+    await expect(page.locator('[data-qqq-id="button-submit"]')).toHaveText('Submit')
     await expectRunTouchReady(page, 'clonePeople')
     await validate.check()
     await expect(page.locator('[data-qqq-id="button-next"]')).toHaveText('Next')
@@ -97,7 +97,7 @@ test.describe('Streamed ETL review and results (clonePeople)', () => {
     expect(href).toMatch(/^\/app\/person\?filter=/)
     const filter = JSON.parse(Buffer.from(decodeURIComponent(href!.split('filter=')[1]), 'base64').toString('utf8'))
     expect(filter.criteria).toEqual([{ fieldName: 'id', operator: 'IN', values: [5] }])
-    await expect(page.locator('[data-qqq-id="button-next"]')).toHaveText('Submit')
+    await expect(page.locator('[data-qqq-id="button-submit"]')).toHaveText('Submit')
     expect(await backend.sql("select count(*) as n from person where first_name like 'Clone of: Avery'")).toEqual([{ n: '0' }])
   })
 

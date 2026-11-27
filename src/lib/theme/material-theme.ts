@@ -77,6 +77,15 @@ const TRANSFORMS = new Set(['none', 'uppercase', 'lowercase', 'capitalize'])
 const DENSITIES = new Set(['compact', 'normal', 'comfortable'])
 const ICON_STYLES = new Set(['filled', 'outlined', 'rounded', 'sharp', 'two-tone'])
 
+/** How each Material icon style is drawn with the stroke glyphs of the icon set. */
+const ICON_STYLE_DRAWING: Record<string, Record<string, string>> = {
+  filled: { fill: 'currentColor', 'fill-opacity': '0.45' },
+  outlined: { 'stroke-width': '1.5' },
+  rounded: { 'stroke-linecap': 'round', 'stroke-linejoin': 'round' },
+  sharp: { 'stroke-linecap': 'square', 'stroke-linejoin': 'miter' },
+  'two-tone': { fill: 'currentColor', 'fill-opacity': '0.2' },
+}
+
 /**
  * Validates one theme value for its kind.
  *
@@ -365,6 +374,14 @@ export function buildThemeStyle(theme: QThemeMetaData): ThemeStyle {
       rule(`[data-qqq-id^="grid-"], ${GRID}`, { '--spacing': unit })
       rule('#main-content', { padding: `${(spacing.base * 3) / 16}rem` })
     }
+  }
+
+  // Icon style: the icons are Lucide stroke glyphs, so Material's variants map onto the stroke and
+  // fill the glyphs are drawn with (outlined is a lighter line, sharp has square corners, filled
+  // and two-tone tint the shapes). Rounded is the glyphs' own look.
+  if (theme.iconStyle) {
+    const style = ICON_STYLE_DRAWING[theme.iconStyle]
+    if (style) rule('svg[data-qqq-icon]', style)
   }
 
   // The navigation panel: its own tokens, so every entry, icon and divider follows

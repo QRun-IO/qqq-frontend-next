@@ -297,3 +297,33 @@ describe('RecordViewHeader Material CSS hooks (QRun-IO/qqq#731)', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Morgan Sample' })).toHaveAttribute('data-qqq-id', 'record-view-title-person')
   })
 })
+
+describe('RecordViewHeader primary section help (QRun-IO/qqq#681)', () => {
+  const sections = [
+    { name: 'identity', label: 'Identity', tier: 'T1', fieldNames: ['id'], helpContents: [{ summary: 'Who this person is', content: 'Who this person is' }] },
+    { name: 'plain', label: 'Plain', tier: 'T1', fieldNames: ['id'] },
+    { name: 'summaryWidget', label: 'Summary', tier: 'T1', fieldNames: [], widgetName: 'w', helpContents: [{ summary: 'Shown by the widget section itself' }] },
+  ] as unknown as import('@/types').QTableSection[]
+
+  function renderWith(viewMode: 'tabs' | 'list') {
+    return render(
+      <QueryClientProvider client={new QueryClient()}>
+        <RecordViewHeader tableMetaData={table} record={{ tableName: 'person', values: { id: 5 }, recordLabel: 'Morgan Sample' }}
+          t1Fields={[]} t1Sections={sections} viewMode={viewMode} setViewMode={vi.fn()} hideActions navigateFrom={{ path: '/app/person', label: 'Person' }} />
+      </QueryClientProvider>
+    )
+  }
+
+  it('shows the help of a T1 section that is flattened into the header', () => {
+    renderWith('tabs')
+    expect(document.querySelector('[data-qqq-id="record-header-section-identity"]')).toHaveTextContent('Identity')
+    expect(document.querySelector('[data-qqq-id="section-help-identity"]')).not.toBeNull()
+    expect(document.querySelector('[data-qqq-id="record-header-section-plain"]')).toBeNull()
+    expect(document.querySelector('[data-qqq-id="record-header-section-summaryWidget"]')).toBeNull()
+  })
+
+  it('leaves the help to the section headings in the list view', () => {
+    renderWith('list')
+    expect(document.querySelector('[data-qqq-id="record-header-section-identity"]')).toBeNull()
+  })
+})

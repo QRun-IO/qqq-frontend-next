@@ -227,7 +227,7 @@ function NotificationsList() {
             return (
               <li
                 key={item.key}
-                className={`flex items-start gap-3 rounded-lg border border-border bg-card py-3 pl-4 pr-2 text-sm ${item.unread ? '' : 'opacity-80'}`}
+                className={`flex items-start gap-3 rounded-lg border border-border bg-card py-3 pl-4 pr-2 text-sm ${item.unread ? '' : 'bg-muted/40'}`}
                 data-qqq-id={`notifications-item-${item.key}`}
               >
                 <SeverityIcon severity={item.severity} />

@@ -17,8 +17,9 @@ vi.stubGlobal('ResizeObserver', class {
 // Extend Vitest's expect with jest-axe accessibility matchers
 expect.extend(toHaveNoViolations)
 
-// Configure axe globally — color-contrast is tested manually to avoid false positives
-// in jsdom which cannot accurately compute CSS-derived contrast ratios
+// Configure axe globally. Known limitation (QRun-IO/qqq#1029): jsdom cannot compute layout or
+// CSS-derived colors, so axe's color-contrast rule cannot run in these unit tests. The mocked
+// Playwright suite (tests/e2e/a11y-helpers.ts) runs it in a real browser, with no rule disabled.
 configureAxe({ rules: { 'color-contrast': { enabled: false } } })
 
 // Start MSW node server before all tests

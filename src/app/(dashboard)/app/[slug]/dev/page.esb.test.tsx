@@ -151,4 +151,18 @@ describe('TableDeveloperViewPage ESB section', () => {
     ).not.toBeInTheDocument()
     expect(toast.error).not.toHaveBeenCalled()
   })
+
+  it('never requests ESB data from a backend that does not declare the ESB extension (QRun-IO/qqq#782)', async () => {
+    const esbRequests: string[] = []
+    server.use(
+      http.get('/qqq/v1/version', () => HttpResponse.json({ apiVersion: '1.4.0', basePath: '/qqq/v1', supportedMajorVersions: [1], features: [], extensions: [] })),
+      http.get('/qqq/v1/esb/*', ({ request }) => { esbRequests.push(request.url); return HttpResponse.json({}, { status: 404 }) }),
+    )
+    const client = renderPage()
+    await screen.findByText('Fields')
+    await waitFor(() => expect(client.getQueryState(['qqq', 'ui-api-version'])?.status).toBe('success'))
+    expect(esbRequests).toEqual([])
+    expect(client.getQueryState(queryKeys.esbTable('order'))?.fetchStatus ?? 'idle').toBe('idle')
+    expect(screen.queryByRole('heading', { name: 'Enterprise Service Bus' })).not.toBeInTheDocument()
+  })
 })
