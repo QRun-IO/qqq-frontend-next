@@ -302,7 +302,7 @@ export function ProcessStepScreen({
   const isScanner = step.format?.toLowerCase() === 'scanner'
 
   const nextButton = (
-    <button type="submit" disabled={isWorking} className={cn(primaryButton, compactReportInputs && 'px-5 pointer-coarse:min-h-11')} data-qqq-id="button-next" data-button-variant={MATERIAL_BUTTON_VARIANTS.next}>
+    <button type="submit" disabled={isWorking} className={cn(primaryButton, compactReportInputs && 'px-5 pointer-coarse:min-h-11')} data-qqq-id={isSubmitLabel ? 'button-submit' : 'button-next'} data-button-variant={isSubmitLabel ? MATERIAL_BUTTON_VARIANTS.submit : MATERIAL_BUTTON_VARIANTS.next}>
       {isWorking ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
         : !compactReportInputs && (isSubmitLabel ? <Check className="h-4 w-4" aria-hidden="true" /> : <ChevronRight className="h-4 w-4" aria-hidden="true" />)}
       {compactReportInputs ? 'Generate Report' : isSubmitLabel ? 'Submit' : 'Next'}

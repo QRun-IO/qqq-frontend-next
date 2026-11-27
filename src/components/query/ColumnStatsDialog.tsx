@@ -35,6 +35,7 @@ import type { TableVariant } from '@/lib/api/tables'
 import { queryKeys } from '@/lib/query-client'
 
 import { formatDateTimeForFileName } from './ExportButton'
+import { useRestoreFocus } from '@/lib/hooks/use-restore-focus'
 
 /** Name of the backend process that computes column statistics. */
 export const COLUMN_STATS_PROCESS = 'columnStats'
@@ -148,11 +149,14 @@ export function ColumnStatsDialog({ tableName, fieldName, fieldLabel, fieldType,
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
+  // state-controlled dialog: focus returns to what opened it (QRun-IO/qqq#682)
+  const restoreFocus = useRestoreFocus(fieldName !== null)
+
   return (
     <DialogPrimitive.Root open={fieldName !== null} onOpenChange={(open) => { if (!open) onClose() }}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50" />
-        <DialogPrimitive.Content aria-describedby={undefined} data-qqq-id="dialog-column-stats"
+        <DialogPrimitive.Content aria-describedby={undefined} onCloseAutoFocus={restoreFocus} data-qqq-id="dialog-column-stats"
           className="fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-full max-w-3xl -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border border-border bg-card shadow-lg focus:outline-none">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-4">
             <DialogPrimitive.Title className="min-w-0 flex-[1_0_100%] break-words text-lg font-semibold text-foreground sm:flex-1">Column Statistics for {fieldLabel}</DialogPrimitive.Title>

@@ -98,7 +98,7 @@ export function DeveloperSection({ id, title, description, badge, defaultCollaps
 
 const TONE_CLASSES: Record<DeveloperPanelTone, string> = {
   INFO: 'border-border bg-muted text-muted-foreground',
-  SUCCESS: 'border-green-600/30 bg-green-600/10 text-green-700 dark:text-green-400',
+  SUCCESS: 'border-green-600/30 bg-green-600/10 text-green-800 dark:text-green-400',
   WARNING: 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400',
   ERROR: 'border-destructive/40 bg-destructive/10 text-destructive',
 }

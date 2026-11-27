@@ -170,7 +170,7 @@ export function SearchResultCard({ result, tableLabel, icon, term, showTable = f
           <dl className="mt-1 space-y-0.5 text-sm text-muted-foreground">
             {highlights.map((highlight) => (
               <div key={highlight.fieldName} className="flex min-w-0 gap-1.5">
-                {highlight.fieldLabel && <dt className="shrink-0 text-muted-foreground/80">{highlight.fieldLabel}:</dt>}
+                {highlight.fieldLabel && <dt className="shrink-0 text-muted-foreground">{highlight.fieldLabel}:</dt>}
                 <dd className="min-w-0 break-words">
                   <HighlightedText text={highlight.text} matches={highlight.matches.length > 0 ? highlight.matches : undefined} term={term} />
                 </dd>

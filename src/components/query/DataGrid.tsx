@@ -436,6 +436,7 @@ export function DataGrid({
           <SecuredCellMenu field={cellField} record={row.original} table={column.isJoin ? undefined : tableMetaData}>
           <DataCell
             tableMetaData={column.isJoin ? undefined : tableMetaData}
+            joinTableName={column.isJoin ? column.tableName : undefined}
             field={cellField}
             value={trimValue(row.original.values[column.name])}
             displayValue={trimValue(row.original.displayValues?.[column.name])}

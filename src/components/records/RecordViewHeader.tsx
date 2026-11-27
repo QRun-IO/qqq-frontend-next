@@ -26,11 +26,11 @@ import { useRouter } from 'next/navigation'
 import { LayoutGrid, List, MoreVertical, Pencil, Copy, Trash2, Play, X, Check, ClipboardCopy, History } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 
-import type { QTableMetaData, QRecord, QProcessMetaData, QFieldMetaData, QWidgetMetaData, QTableMenu } from '@/types'
+import type { QTableMetaData, QRecord, QProcessMetaData, QFieldMetaData, QWidgetMetaData, QTableMenu, QTableSection } from '@/types'
 import type { AuditSource } from '@/lib/api/audits'
 import type { RecordViewActionsPlacement } from '@/lib/utils/record-layout-utils'
 
-import { VIEW_SCREEN_HELP_ROLES } from '@/lib/utils/help-utils'
+import { selectHelpContent, VIEW_SCREEN_HELP_ROLES } from '@/lib/utils/help-utils'
 import { cn } from '@/lib/utils/cn'
 import { sanitizeQqqId } from '@/lib/utils/qqq-id'
 import { canDeleteRecords, canEditRecords, canInsertRecords, canReadRecords } from '@/lib/auth/permissions'
@@ -126,6 +126,11 @@ interface RecordViewHeaderProps {
   record: QRecord
   /** Ordered T1 fields to render as compact key/value pairs under the title. */
   t1Fields: QFieldMetaData[]
+  /**
+   * The primary (T1 or untiered) sections whose fields are flattened into the header: the header
+   * is where their section help shows in the tabs view (QRun-IO/qqq#681).
+   */
+  t1Sections?: QTableSection[]
   /** Current view mode controlling which toggle button appears active. */
   viewMode: 'tabs' | 'list'
   /** Callback to switch the view mode. */
@@ -169,6 +174,7 @@ export function RecordViewHeader({
   tableMetaData,
   record,
   t1Fields,
+  t1Sections,
   viewMode,
   setViewMode,
   hideActions,
@@ -365,6 +371,12 @@ export function RecordViewHeader({
           <LazyCollaborationHeader table={tableMetaData} record={record} />
         </div>
         <LazyRecordTags table={tableMetaData} pk={String(primaryKey)} />
+        {viewMode === 'tabs' && (t1Sections ?? []).filter((section) => !section.widgetName && selectHelpContent(section.helpContents, VIEW_SCREEN_HELP_ROLES)).map((section) => (
+          <div key={section.name} className="mt-1 flex items-center gap-1 text-xs text-muted-foreground" data-qqq-id={`record-header-section-${section.name}`}>
+            {section.label && <span>{section.label}</span>}
+            <HelpIcon label={section.label || tableMetaData.label} helpContents={section.helpContents} roles={VIEW_SCREEN_HELP_ROLES} helpKey={`table:${tableMetaData.name};section:${section.name}`} data-qqq-id={`section-help-${section.name}`} />
+          </div>
+        ))}
         {/* T1 fields in a row under the name, each as wide as its value (up to 32rem), wrapping as the header narrows */}
         {t1Fields.length > 0 && (
           <dl

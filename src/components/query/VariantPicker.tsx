@@ -29,6 +29,7 @@ import { Search, X, Check, Loader2 } from 'lucide-react'
 import { fetchTableVariants, type TableVariant } from '@/lib/api/tables'
 import { queryKeys } from '@/lib/query-client'
 import { cn } from '@/lib/utils/cn'
+import { useRestoreFocus } from '@/lib/hooks/use-restore-focus'
 
 /**
  * Props for the VariantPicker dialog.
@@ -101,12 +102,16 @@ export function VariantPicker({ open, tableName, variantTableLabel, selected, on
     }
   }
 
+  // state-controlled dialog: focus returns to what opened it (QRun-IO/qqq#682)
+  const restoreFocus = useRestoreFocus(open)
+
   return (
     <DialogPrimitive.Root open={open} onOpenChange={(isOpen) => { if (!isOpen) onCancel() }}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50" />
         <DialogPrimitive.Content
           data-qqq-id="variant-picker-dialog"
+          onCloseAutoFocus={restoreFocus}
           className="fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-card shadow-lg focus:outline-none"
           aria-describedby="variant-picker-description"
           onOpenAutoFocus={(e) => { e.preventDefault(); searchInputRef.current?.focus() }}

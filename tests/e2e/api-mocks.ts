@@ -140,7 +140,7 @@ export const METADATA = {
     appName: 'QQQ Test',
     logo: null,
     icon: null,
-    accentColor: '#6366f1',
+    accentColor: '#4f46e5',
     banners: {},
   },
   helpContents: {},

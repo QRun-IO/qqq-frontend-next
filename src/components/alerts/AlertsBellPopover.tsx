@@ -133,7 +133,7 @@ export default function AlertsBellPopover({ summary, onClose }: AlertsBellPopove
             const meta = <span className="block text-xs text-muted-foreground">{itemMeta(item)}</span>
             const linkClass = 'block min-w-0 flex-1 rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring hover:underline'
             return (
-              <li key={item.key} className={`flex items-start gap-3 py-3 pl-4 pr-2 text-sm ${item.unread ? '' : 'opacity-75'}`} data-qqq-id={`alerts-popover-item-${item.key}`}>
+              <li key={item.key} className={`flex items-start gap-3 py-3 pl-4 pr-2 text-sm ${item.unread ? '' : 'bg-muted/40'}`} data-qqq-id={`alerts-popover-item-${item.key}`}>
                 <SeverityIcon severity={item.severity} />
                 {kind === 'app' ? (
                   <a

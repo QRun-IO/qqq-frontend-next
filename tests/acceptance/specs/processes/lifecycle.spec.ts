@@ -234,6 +234,6 @@ test.describe('Completion', () => {
     await choosePossibleValue(page, 'Route', 'Long route')
     await advance(page, 'Next')
     await expectScreen(page, 'longDetails', 'Long Route Details')
-    await expect(page.locator('[data-qqq-id="button-next"]')).toHaveText('Submit')
+    await expect(page.locator('[data-qqq-id="button-submit"]')).toHaveText('Submit')
   })
 })

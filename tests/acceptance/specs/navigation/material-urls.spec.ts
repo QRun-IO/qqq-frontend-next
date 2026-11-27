@@ -51,7 +51,7 @@ function filterParam(url: string): unknown {
 async function cloneThroughResult(page: Page) {
   await expect(stepHeading(page, 'review')).toHaveText('Review')
   await page.locator('[data-qqq-id="process-step-review"]').getByRole('radio', { name: /Skip Validation/ }).check()
-  await page.locator('[data-qqq-id="button-next"]').click()
+  await page.locator('[data-qqq-id="button-submit"]').click()
   await expect(stepHeading(page, 'result')).toHaveText('Result')
   await expect.poll(() => summaryLines(page)).toEqual(['OK 1 were cloned'])
 }
@@ -179,7 +179,7 @@ test.describe('process runs return to where they were launched', () => {
     await page.locator('[data-qqq-id="button-next"]').click()
     await expect(stepHeading(page, 'review')).toHaveText('Review')
     await page.locator('[data-qqq-id="process-step-review"]').getByRole('radio', { name: /Skip Validation/ }).check()
-    await page.locator('[data-qqq-id="button-next"]').click()
+    await page.locator('[data-qqq-id="button-submit"]').click()
     await expect(stepHeading(page, 'result')).toHaveText('Result')
     expect(await backend.sql(`select days_worked from person where id = ${selected}`)).toEqual([{ days_worked: '777' }])
 

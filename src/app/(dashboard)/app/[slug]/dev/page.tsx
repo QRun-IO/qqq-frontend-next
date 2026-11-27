@@ -30,6 +30,7 @@ import { useQContext } from '@/lib/context/q-context'
 import { useMetaData, useProcessMetaData } from '@/lib/hooks/use-metadata'
 import { loadTableMetaData } from '@/lib/api/metadata'
 import { getEsbForProcess, getEsbForTable } from '@/lib/api/esb'
+import { UI_API_EXTENSION, useUiApiExtensionInstalled } from '@/lib/api/ui-api-extensions'
 import { queryKeys } from '@/lib/query-client'
 import { TableApiDocs } from '@/components/records/TableApiDocs'
 import { EsbSection } from '@/components/esb/EsbSection'
@@ -68,9 +69,13 @@ function ProcessDeveloperPage({ processName }: { processName: string }) {
   useEffect(() => {
     setPageHeader(`${processLabel} Developer Mode`)
   }, [processLabel, setPageHeader])
+  // ESB data is requested only when the backend declares the extension: without the qqq-esb
+  // module the route is a failed request and a console error on every visit (QRun-IO/qqq#782).
+  const esbInstalled = useUiApiExtensionInstalled(UI_API_EXTENSION.esb)
   const { data: esb } = useQuery({
     queryKey: queryKeys.esbProcess(processName),
     queryFn: () => getEsbForProcess(processName),
+    enabled: esbInstalled,
   })
 
   if (error) return <LoadError error={error} />
@@ -106,9 +111,12 @@ function TableDeveloperView({ tableName }: { tableName: string }) {
     setPageHeader(`${tableLabel} Developer Mode`)
   }, [tableLabel, setPageHeader])
 
+  // Only a backend that declares the ESB extension is asked for ESB data (QRun-IO/qqq#782).
+  const esbInstalled = useUiApiExtensionInstalled(UI_API_EXTENSION.esb)
   const { data: esb } = useQuery({
     queryKey: queryKeys.esbTable(tableName),
     queryFn: () => getEsbForTable(tableName),
+    enabled: esbInstalled,
   })
 
   return (

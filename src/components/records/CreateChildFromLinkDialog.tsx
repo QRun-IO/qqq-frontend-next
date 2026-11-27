@@ -34,6 +34,7 @@ import { loadMetaData } from '@/lib/api/metadata'
 import { queryKeys } from '@/lib/query-client'
 import { cn } from '@/lib/utils/cn'
 import { EntityForm } from '@/components/forms/EntityForm'
+import { useRestoreFocus } from '@/lib/hooks/use-restore-focus'
 
 /** Props for {@link CreateChildFromLinkDialog}. */
 interface CreateChildFromLinkDialogProps {
@@ -89,11 +90,15 @@ export function CreateChildFromLinkDialog({ tableName, presets, onClose, onCreat
     )
   }
 
+  // state-controlled dialog: focus returns to what opened it (QRun-IO/qqq#682)
+  const restoreFocus = useRestoreFocus(true)
+
   return (
     <DialogPrimitive.Root open onOpenChange={(open) => { if (!open) onClose() }}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50" />
         <DialogPrimitive.Content
+          onCloseAutoFocus={restoreFocus}
           className={cn(
             'fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2',
             // a margin at the screen edges on phones (QRun-IO/qqq#708)

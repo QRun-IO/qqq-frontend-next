@@ -40,6 +40,14 @@ describe('APIClient', () => {
     expect(apiClient.getInstance().defaults.headers['X-QQQ-UserTimezone']).toBe(zone)
   })
 
+  it('keeps a LONG beyond 2^53 as its exact digits when a response is parsed (QRun-IO/qqq#1031)', async () => {
+    const { default: apiClient } = await import('./client')
+    const config = apiClient.getInstance().defaults
+    const transforms = Array.isArray(config.transformResponse) ? config.transformResponse : []
+    const parsed = transforms.reduce<unknown>((data, transform) => transform.call({ ...config, responseType: undefined } as never, data, {} as never, 200), '{"values":{"big":9007199254740993,"small":12}}')
+    expect(parsed).toEqual({ values: { big: '9007199254740993', small: 12 } })
+  })
+
   it('states the age of the last user action on every request, only when the server has a user inactivity timeout', async () => {
     const { default: apiClient } = await import('./client')
     const activity = await import('@/lib/auth/user-activity')

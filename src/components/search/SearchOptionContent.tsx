@@ -50,7 +50,7 @@ export function RecordSnippet({ result, term }: { result: RecordSearchResult; te
   if (highlight) {
     return (
       <>
-        {highlight.fieldLabel && <span className="text-muted-foreground/80">{highlight.fieldLabel}: </span>}
+        {highlight.fieldLabel && <span className="text-muted-foreground">{highlight.fieldLabel}: </span>}
         <HighlightedText text={highlight.text} matches={highlight.matches.length > 0 ? highlight.matches : undefined} term={term} />
       </>
     )

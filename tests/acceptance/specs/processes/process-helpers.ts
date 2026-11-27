@@ -73,7 +73,8 @@ export async function expectScreen(page: Page, stepName: string, label: string):
  * @param label - `Next` or `Submit`.
  */
 export async function advance(page: Page, label: 'Next' | 'Submit' = 'Next') {
-  const button = page.locator('[data-qqq-id="button-next"]')
+  // Material names the primary button of the last step button-submit, and any other button-next
+  const button = page.locator(`[data-qqq-id="button-${label === 'Submit' ? 'submit' : 'next'}"]`)
   await expect(button).toHaveText(label)
   await button.click()
 }

@@ -39,3 +39,25 @@ it('passes the variant to the process and separates statistics when the variant 
   rerender(view('2'))
   await waitFor(() => expect(document.querySelector('[data-qqq-id="column-stats-stat-count"]')).toHaveTextContent('1'))
 })
+
+it('returns focus to the control that opened it when it closes (QRun-IO/qqq#682)', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  function Host() {
+    const [field, setField] = React.useState<string | null>(null)
+    return (
+      <QueryClientProvider client={client}>
+        <button type="button" onClick={() => setField('sku')}>Show statistics</button>
+        <ColumnStatsDialog tableName="stock" fieldName={field} fieldLabel="SKU" filter={emptyFilter()} tableVariant={{ type: 'store', id: '1' }} onClose={() => setField(null)} />
+      </QueryClientProvider>
+    )
+  }
+  const { default: userEvent } = await import('@testing-library/user-event')
+  const user = userEvent.setup()
+  render(<Host />)
+  const opener = screen.getByRole('button', { name: 'Show statistics' })
+  await user.click(opener)
+  await screen.findByRole('dialog')
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  await waitFor(() => expect(opener).toHaveFocus())
+})

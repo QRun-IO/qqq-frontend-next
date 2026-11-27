@@ -281,8 +281,9 @@ test.describe('SQL Workbench', () => {
   })
 
   test('follows the light / dark toggle live, with AA contrast in both modes', async ({ page }) => {
-    // The theme's own palette: a brand accent is the application's choice (the mocked one,
-    // #6366f1, is under 4.5:1 behind white text everywhere in the app; see a11y-helpers.ts).
+    // The theme's own palette: a brand accent is the application's choice (the mocked one
+    // is #4f46e5, which reads at 4.5:1 or more behind white text; a mid-tone accent such as #6366f1
+    // does not, which is why the shared fixtures no longer use it, QRun-IO/qqq#1029).
     await setupApiMocks(page)
     await setupWorkbench(page, { brandAccent: false })
     await page.goto('/app/sqlWorkbench')

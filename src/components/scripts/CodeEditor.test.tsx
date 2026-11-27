@@ -158,3 +158,65 @@ describe('script code completions', () => {
     expect(editor).toHaveValue('api.qu')
   })
 })
+
+describe('code editor keyboard escape hatch (WCAG 2.1.2, QRun-IO/qqq#776)', () => {
+  it('indents on Tab and outdents on Shift+Tab', async () => {
+    const user = userEvent.setup()
+    render(<Editor initial="x" />)
+    const editor = screen.getByRole('textbox', { name: 'Code' }) as HTMLTextAreaElement
+    await user.click(editor)
+    editor.setSelectionRange(0, 0)
+    await user.keyboard('{Tab}')
+    expect(editor).toHaveValue('  x')
+    expect(editor).toHaveFocus()
+    await user.keyboard('{Shift>}{Tab}{/Shift}')
+    expect(editor).toHaveValue('x')
+    expect(editor).toHaveFocus()
+  })
+
+  it('moves focus on the Tab after Esc, then indents again', async () => {
+    const user = userEvent.setup()
+    render(<Editor initial="x" />)
+    const editor = screen.getByRole('textbox', { name: 'Code' }) as HTMLTextAreaElement
+    await user.click(editor)
+    await user.keyboard('{Escape}{Tab}')
+    expect(screen.getByRole('button', { name: 'After editor' })).toHaveFocus()
+    expect(editor).toHaveValue('x')
+    await user.click(editor)
+    editor.setSelectionRange(0, 0)
+    await user.keyboard('{Tab}')
+    expect(editor).toHaveValue('  x')
+  })
+
+  it('makes Tab move focus for every code box after Ctrl+M, and back on a second press', async () => {
+    const user = userEvent.setup()
+    render(<Editor initial="x" />)
+    const editor = screen.getByRole('textbox', { name: 'Code' }) as HTMLTextAreaElement
+    await user.click(editor)
+    await user.keyboard('{Control>}m{/Control}')
+    await user.keyboard('{Tab}')
+    expect(screen.getByRole('button', { name: 'After editor' })).toHaveFocus()
+    await user.click(editor)
+    await user.keyboard('{Control>}m{/Control}')
+    editor.setSelectionRange(0, 0)
+    await user.keyboard('{Tab}')
+    expect(editor).toHaveValue('  x')
+    expect(editor).toHaveFocus()
+  })
+
+  it('never captures Tab in a read-only editor', async () => {
+    const user = userEvent.setup()
+    render(<Editor initial="x" readOnly />)
+    const editor = screen.getByRole('textbox', { name: 'Code' })
+    await user.click(editor)
+    await user.keyboard('{Tab}')
+    expect(screen.getByRole('button', { name: 'After editor' })).toHaveFocus()
+  })
+
+  it('documents the way out of the editor for keyboard users', () => {
+    render(<Editor initial="x" />)
+    const editor = screen.getByRole('textbox', { name: 'Code' })
+    const description = editor.getAttribute('aria-describedby')?.split(' ').map((id) => document.getElementById(id)?.textContent).join(' ')
+    expect(description).toMatch(/press Esc and then Tab, or press Ctrl\+M/)
+  })
+})

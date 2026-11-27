@@ -21,6 +21,7 @@
 import { userActivityHeader } from '@/lib/auth/user-activity'
 import { anyAbortSignal } from '@/lib/utils/abort'
 import { getErrorMessage } from '@/lib/utils/error-utils'
+import { quoteUnsafeIntegers } from '@/lib/utils/json-long'
 
 import axios, { CanceledError, type AxiosInstance, type AxiosError, type AxiosRequestConfig, type InternalAxiosRequestConfig } from 'axios'
 
@@ -104,6 +105,11 @@ class APIClient {
       baseURL: API_BASE_URL,
       withCredentials: true, // Send sessionUUID cookie
       timeout: 30_000,
+      // A LONG beyond 2^53 reaches the app as its exact digits (a string), not a rounded double.
+      transformResponse: [
+        (data: unknown) => (typeof data === 'string' ? quoteUnsafeIntegers(data) : data),
+        ...(Array.isArray(axios.defaults.transformResponse) ? axios.defaults.transformResponse : axios.defaults.transformResponse ? [axios.defaults.transformResponse] : []),
+      ],
       headers: {
         'Content-Type': 'application/json',
         ...userTimeZoneHeader(),

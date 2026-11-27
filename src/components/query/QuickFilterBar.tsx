@@ -23,12 +23,13 @@ import { useState } from 'react'
 
 import type { QFilterCriteria, QQueryFilter } from '@/types'
 import { useFilterSettings } from '@/lib/context/filter-settings-context'
+import { filterDependencyValues } from '@/lib/utils/contingent-fields'
 import { changeCriterionOperator, getOperatorOptions, newCriterionForField, selectedOperatorOption, validateCriterion } from '@/lib/utils/filter-utils'
 import { chipHidesOperator, criterionOperatorLabel, criterionValuesString } from '@/lib/utils/filter-display-utils'
 import { defaultQuickFilterOperator, quickFilterCriterion, removeQuickFilterCriterion, setQuickFilterCriteria } from '@/lib/utils/quick-filter-utils'
 
 import { DateModeInputs, IncludeTimeToggle, UseDatePickerButton, describeDateCriteria, isDateField, useDateRow } from './DateCriterionControls'
-import { FilterValueInput, type FilterField } from './FilterBuilder'
+import { FilterValueInput, useSelectedLabels, type FilterField } from './FilterBuilder'
 import { HintTooltip } from './HintTooltip'
 
 interface QuickFilterBarProps {
@@ -58,43 +59,16 @@ export function QuickFilterBar(props: QuickFilterBarProps) {
   return (
     <div className="space-y-2" data-qqq-id="quick-filter-bar">
       <div className="flex flex-wrap items-center gap-2">
-        {fields.filter((field) => allowedOperators(field)?.length !== 0).map((field) => {
-          const state = quickFilterCriterion(filter, field.name, field, { weekday })
-          // a date condition reads in plain language ("Oct 1 – Oct 12, 2026", "Last 7 days"); exact times keep their date-time text
-          const dates = state.kind === 'criterion' && isDateField(field)
-            ? describeDateCriteria([state.criterion, ...(state.companion ? [state.companion] : [])], field.type) : null
-          const values = state.kind === 'criterion' ? criterionValuesString(field, state.criterion, undefined, 1, '+N') : ''
-          const operator = state.kind === 'criterion' && !chipHidesOperator(state.criterion)
-            ? criterionOperatorLabel(field, state.criterion, { weekday }) : ''
-          const summary = dates ? dates.text : [operator, values].filter(Boolean).join(' ')
-          const isDefault = defaultFieldNames.includes(field.name)
-          const canDismiss = state.kind === 'criterion' || !isDefault
-          return (
-            <HintTooltip key={field.name} content={state.kind === 'tooComplex' ? 'This condition needs Advanced mode.' : dates?.tooltip ?? ''}
-              data-qqq-id={`quick-filter-hint-${field.name}`}>
-              <span className="group inline-flex min-h-11 items-center rounded-full border border-input text-sm text-foreground hover:bg-accent focus-within:ring-2 focus-within:ring-ring">
-                <button type="button" aria-expanded={openField === field.name}
-                  onClick={() => setOpenField(openField === field.name ? null : field.name)}
-                  className="min-h-11 rounded-full px-3 py-1.5 focus:outline-none"
-                  data-qqq-id={`quick-filter-${field.name}`}>
-                  {field.label}{summary ? `: ${summary}` : ''}
-                </button>
-                {canDismiss && (
-                  <button type="button" aria-label={isDefault ? `Clear ${field.label} quick filter` : `Remove ${field.label} quick filter`}
-                    onClick={() => {
-                      onChange(removeQuickFilterCriterion(filter, field.name))
-                      if (!isDefault) onCustomFieldsChange(customFieldNames.filter((name) => name !== field.name))
-                      if (openField === field.name) setOpenField(null)
-                    }}
-                    className="mr-1.5 flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive focus:opacity-100 focus:outline-none group-hover:opacity-100"
-                    data-qqq-id={`quick-filter-dismiss-${field.name}`}>
-                    <span aria-hidden="true">×</span>
-                  </button>
-                )}
-              </span>
-            </HintTooltip>
-          )
-        })}
+        {fields.filter((field) => allowedOperators(field)?.length !== 0).map((field) => (
+          <QuickFilterChip key={field.name} field={field} filter={filter} weekday={weekday}
+            isDefault={defaultFieldNames.includes(field.name)} isOpen={openField === field.name}
+            onToggle={() => setOpenField(openField === field.name ? null : field.name)}
+            onDismiss={() => {
+              onChange(removeQuickFilterCriterion(filter, field.name))
+              if (!defaultFieldNames.includes(field.name)) onCustomFieldsChange(customFieldNames.filter((name) => name !== field.name))
+              if (openField === field.name) setOpenField(null)
+            }} />
+        ))}
         {available.length > 0 && (
           <select aria-label="Add quick filter" value=""
             onChange={(event) => {
@@ -123,6 +97,87 @@ export function QuickFilterBar(props: QuickFilterBarProps) {
           onClose={() => setOpenField(null)} />
       )}
     </div>
+  )
+}
+
+interface QuickFilterChipProps {
+  field: FilterField
+  filter: QQueryFilter
+  weekday: ReturnType<typeof useFilterSettings>['weekday']
+  isDefault: boolean
+  isOpen: boolean
+  onToggle: () => void
+  onDismiss: () => void
+}
+
+/**
+ * One quick-filter chip. A possible-value condition reads its values by label ("Owner: Casey"),
+ * resolved from the possible-value source, not by id ("Owner: 2") (QRun-IO/qqq#684).
+ *
+ * @param props - The field, the current filter and the chip callbacks.
+ * @returns The chip with its dismiss button.
+ */
+function QuickFilterChip(props: QuickFilterChipProps) {
+  const { field, filter, weekday } = props
+  const state = quickFilterCriterion(filter, field.name, field, { weekday })
+  const ids = field.possibleValueSourceName && state.kind === 'criterion'
+    ? (Array.isArray(state.criterion.values) ? state.criterion.values : []).filter((value): value is string | number => typeof value === 'string' || typeof value === 'number').map(String)
+    : []
+  // only a chip with possible-value ids looks anything up
+  return ids.length > 0 ? <LabelledQuickFilterChip {...props} ids={ids} /> : <QuickFilterChipView {...props} />
+}
+
+/**
+ * A quick-filter chip whose possible values are read by label.
+ *
+ * @param props - The chip props and the selected ids.
+ * @param props.ids - The selected possible-value ids.
+ * @returns The chip.
+ */
+function LabelledQuickFilterChip({ ids, ...props }: QuickFilterChipProps & { ids: string[] }) {
+  const { field, filter } = props
+  const formValues = field.dependencyField ? filterDependencyValues(field.dependencyField, filter) : undefined
+  const labels = useSelectedLabels(field.tableName, field.tableFieldName, ids, formValues)
+  return <QuickFilterChipView {...props} labels={labels} />
+}
+
+/**
+ * The chip itself.
+ *
+ * @param props - The chip props and the possible-value labels, when known.
+ * @param props.labels - Possible-value labels by id.
+ * @returns The chip with its dismiss button.
+ */
+function QuickFilterChipView({ field, filter, weekday, isDefault, isOpen, onToggle, onDismiss, labels }: QuickFilterChipProps & { labels?: Record<string, string> }) {
+  const state = quickFilterCriterion(filter, field.name, field, { weekday })
+  // a date condition reads in plain language ("Oct 1 – Oct 12, 2026", "Last 7 days"); exact times keep their date-time text
+  const dates = state.kind === 'criterion' && isDateField(field)
+    ? describeDateCriteria([state.criterion, ...(state.companion ? [state.companion] : [])], field.type) : null
+  const values = state.kind === 'criterion' ? criterionValuesString(field, state.criterion, labels, 1, '+N') : ''
+  const operator = state.kind === 'criterion' && !chipHidesOperator(state.criterion)
+    ? criterionOperatorLabel(field, state.criterion, { weekday }) : ''
+  const summary = dates ? dates.text : [operator, values].filter(Boolean).join(' ')
+  const canDismiss = state.kind === 'criterion' || !isDefault
+  return (
+    <HintTooltip content={state.kind === 'tooComplex' ? 'This condition needs Advanced mode.' : dates?.tooltip ?? ''}
+      data-qqq-id={`quick-filter-hint-${field.name}`}>
+      <span className="group inline-flex min-h-11 items-center rounded-full border border-input text-sm text-foreground hover:bg-accent focus-within:ring-2 focus-within:ring-ring">
+        <button type="button" aria-expanded={isOpen}
+          onClick={onToggle}
+          className="min-h-11 rounded-full px-3 py-1.5 focus:outline-none"
+          data-qqq-id={`quick-filter-${field.name}`}>
+          {field.label}{summary ? `: ${summary}` : ''}
+        </button>
+        {canDismiss && (
+          <button type="button" aria-label={isDefault ? `Clear ${field.label} quick filter` : `Remove ${field.label} quick filter`}
+            onClick={onDismiss}
+            className="mr-1.5 flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive focus:opacity-100 focus:outline-none group-hover:opacity-100"
+            data-qqq-id={`quick-filter-dismiss-${field.name}`}>
+            <span aria-hidden="true">×</span>
+          </button>
+        )}
+      </span>
+    </HintTooltip>
   )
 }
 
