@@ -48,6 +48,6 @@
 
 ## Browser testing and infrastructure
 
-None yet.
+- **WID-029 (pivot table setup) is back in the blocking acceptance suite** ([#93](https://github.com/QRun-IO/qqq-frontend-next/issues/93)). The pivot editor scenarios no longer carry `@quarantine` and `tests/acceptance/quarantine.json` is empty. The scenarios wait for the state the next step depends on instead of racing it: the Edit button enabled (the widget has loaded the report's table and columns), the modal closed after OK (the draft is then in the host form), Save enabled before it is pressed, the "Use Pivot Table?" switch on and enabled before it is turned off, and the SQL readback polled after the record view opens. The phone view scenario now requests the `backend` fixture, so the database is reset and the seeded definitions do not depend on the test that ran before.
 
 Final 1.0 remains held for real-application soak and explicit owner approval under [#712](https://github.com/QRun-IO/qqq/issues/712). This work does not authorize a QQQ 4.1 release. See the [testing-period policy](1.0-testing.md) and [issue lifecycle](../ISSUE-TRACKING.md).

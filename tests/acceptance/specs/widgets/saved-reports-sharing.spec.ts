@@ -427,8 +427,11 @@ test('[WID-073] report column statistics and CSV honor the filter without saving
   expect(await backend.sql('select query_filter_json, columns_json from saved_report where id = 1')).toEqual(before)
 })
 
-test('[WID-029] pivot table setup shows the saved rows, columns and values by label @mobile @quarantine', async ({ page, diagnostics }) => {
+test('[WID-029] pivot table setup shows the saved rows, columns and values by label @mobile', async ({ page, backend, diagnostics }) => {
   void diagnostics
+  // the backend fixture resets the database, so the seeded definitions do not depend on the test that ran before
+  expect(JSON.parse((await sqlRows(backend, 'select pivot_table_json from saved_report where id = 102'))[0].pivot_table_json).values).toHaveLength(2)
+  expect((await backend.sql('select pivot_table_json from saved_report where id = 1'))[0].pivot_table_json).toBeNull()
   await openRecord(page, '/app/savedReport/102')
   await expectLoaded(page, 'pivotTableSetupWidget')
   await expect(byId(page, 'pivot-rows-pivotTableSetupWidget')).toContainText('Last Name')
