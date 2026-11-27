@@ -49,8 +49,10 @@ command has four attempts with 15/45/120-second backoff plus HTTP transport retr
 
 ## Quarantine
 
-`WID-029` is quarantined under [issue #93](https://github.com/QRun-IO/qqq-frontend-next/issues/93).
-Its tests retain their assertions and touch tags and add `@quarantine`. Normal runs
+Nothing is quarantined now: `tests/acceptance/quarantine.json` is `[]` (`WID-029` was fixed under
+[issue #93](https://github.com/QRun-IO/qqq-frontend-next/issues/93) and returned to the suite). To quarantine
+a flaky scenario, keep its assertions and touch tags, add `@quarantine` to its title and a registry entry
+with an issue link. Normal runs
 exclude that tag; `QQQ_ACCEPTANCE_QUARANTINE=only` runs only those tests (intersected
 with the project's touch tags). Full CI also runs them in a separate, non-blocking
 Chromium `quarantine` job with its own `acceptance-quarantine` artifact.

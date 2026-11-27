@@ -29,13 +29,7 @@ gate summary and failure attachments for 30 days. Full browser coverage cannot b
 claimed from a partial PR run. The under-30-minute PR target needs hosted timing
 validation; local syntax/unit checks do not measure it.
 
-`WID-029` ([#93](https://github.com/QRun-IO/qqq-frontend-next/issues/93)) has
-`@quarantine` tags and an entry in `tests/acceptance/quarantine.json`. The default
-suite excludes it and reports it in `summary.quarantined`. Full runs execute it
-separately on Chromium with `QQQ_ACCEPTANCE_QUARANTINE=only` and
-`continue-on-error: true`, retaining `acceptance-quarantine` results. This is a
-visible known failure, not evidence of a passing feature. Missing issue links or
-unknown quarantine IDs fail the gate. See the [acceptance README](../../tests/acceptance/README.md)
+No scenario is quarantined: `tests/acceptance/quarantine.json` is empty (`WID-029`, [#93](https://github.com/QRun-IO/qqq-frontend-next/issues/93), was fixed and returned to the suite). The mechanism remains for a future flake: an `@quarantine` tag plus a registry entry with an issue link keeps a scenario out of the default suite, reports it in `summary.quarantined`, and runs it separately on Chromium with `QQQ_ACCEPTANCE_QUARANTINE=only` and `continue-on-error: true`, retaining `acceptance-quarantine` results. This is a visible known failure, not evidence of a passing feature. Missing issue links or unknown quarantine IDs fail the gate. See the [acceptance README](../../tests/acceptance/README.md)
 for local commands, artifact contents and cache/retry behavior.
 
 ## September 30 — post-RC4 report and menu checkpoint
