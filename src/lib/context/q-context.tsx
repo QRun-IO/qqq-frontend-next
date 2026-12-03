@@ -28,6 +28,132 @@ import type { QTableMetaData, QProcessMetaData, QBrandingMetaData } from '@/type
 import { recordAnalytics, type AnalyticsModel } from '@/lib/analytics'
 
 /**
+ * Supported embed modes for rendering QQQ inside host frames or companion windows.
+ */
+export type QEmbedMode = 'none' | 'chromeless' | 'epic-toolbar' | 'epic-chart' | 'softphone-popout'
+
+const EMBED_MODE_STORAGE_KEY = 'qqq_embed_mode'
+const LAUNCH_CONTEXT_STORAGE_KEY = 'qqq_launch_context'
+const VALID_EMBED_MODES: ReadonlySet<string> = new Set<QEmbedMode>([
+  'none',
+  'chromeless',
+  'epic-toolbar',
+  'epic-chart',
+  'softphone-popout',
+])
+const LAUNCH_CONTEXT_PARAM_KEYS = [
+  'tenantSlug',
+  'programId',
+  'patientId',
+  'encounterId',
+  'launchRole',
+] as const
+
+/**
+ * Validates a raw embed mode string against the allowed {@link QEmbedMode} values.
+ *
+ * @param value - Candidate embed mode value from the URL or session storage.
+ * @returns The validated embed mode, or `'none'` if missing or invalid.
+ */
+function parseEmbedMode(value: string | null | undefined): QEmbedMode {
+  return value && VALID_EMBED_MODES.has(value) ? (value as QEmbedMode) : 'none'
+}
+
+/**
+ * Reads the persisted embed mode from per-tab `sessionStorage`.
+ *
+ * @returns The stored embed mode, or `'none'` when unavailable or invalid.
+ */
+function readStoredEmbedMode(): QEmbedMode {
+  try {
+    return parseEmbedMode(window.sessionStorage.getItem(EMBED_MODE_STORAGE_KEY))
+  } catch {
+    return 'none'
+  }
+}
+
+/**
+ * Persists or clears the embed mode in per-tab `sessionStorage`.
+ *
+ * @param mode - Validated embed mode to persist (`'none'` clears the stored entry).
+ */
+function writeStoredEmbedMode(mode: QEmbedMode): void {
+  try {
+    if (mode === 'none') {
+      window.sessionStorage.removeItem(EMBED_MODE_STORAGE_KEY)
+    } else {
+      window.sessionStorage.setItem(EMBED_MODE_STORAGE_KEY, mode)
+    }
+  } catch {
+    // Ignore storage errors in restricted frames
+  }
+}
+
+/**
+ * Reads the persisted launch context map from per-tab `sessionStorage`.
+ *
+ * @returns A map of safe string-or-null launch parameters, or an empty object.
+ */
+function readStoredLaunchContext(): Record<string, string | null> {
+  try {
+    const raw = window.sessionStorage.getItem(LAUNCH_CONTEXT_STORAGE_KEY)
+    if (!raw) return {}
+    const parsed: unknown = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    const result: Record<string, string | null> = {}
+    for (const [key, value] of Object.entries(parsed)) {
+      if (typeof value === 'string' || value === null) {
+        result[key] = value
+      }
+    }
+    return result
+  } catch {
+    return {}
+  }
+}
+
+/**
+ * Persists or clears the launch context map in per-tab `sessionStorage`.
+ *
+ * @param ctx - Launch context parameters to store (empty object clears storage).
+ */
+function writeStoredLaunchContext(ctx: Record<string, string | null>): void {
+  try {
+    if (Object.keys(ctx).length === 0) {
+      window.sessionStorage.removeItem(LAUNCH_CONTEXT_STORAGE_KEY)
+    } else {
+      window.sessionStorage.setItem(LAUNCH_CONTEXT_STORAGE_KEY, JSON.stringify(ctx))
+    }
+  } catch {
+    // Ignore storage errors in restricted frames
+  }
+}
+
+/**
+ * Merges allowlisted non-PHI launch query parameters from a URL search string onto a base context.
+ *
+ * @param search - URL query string (e.g. `window.location.search`).
+ * @param base - Previously stored launch context map.
+ * @returns The merged launch context and whether any URL launch parameters were present.
+ */
+function resolveLaunchContextFromSearch(
+  search: string,
+  base: Record<string, string | null>
+): { context: Record<string, string | null>; updated: boolean } {
+  const params = new URLSearchParams(search)
+  const merged: Record<string, string | null> = { ...base }
+  let updated = false
+  for (const key of LAUNCH_CONTEXT_PARAM_KEYS) {
+    if (params.has(key)) {
+      const value = params.get(key)
+      merged[key] = value && value.length > 0 ? value : null
+      updated = true
+    }
+  }
+  return { context: merged, updated }
+}
+
+/**
  * Shape of the value provided by {@link QContext}.
  *
  * Holds application-wide UI state shared across the entire component tree.
@@ -119,6 +245,16 @@ export interface QContextType {
   // Analytics
   /** Records a page view or event with the configured analytics providers (QRun-IO/qqq#730). */
   recordAnalytics: (model: AnalyticsModel) => void
+
+  // Embed & launch context
+  /** Current embed mode parsed from `?embed=` and persisted in per-tab `sessionStorage`. */
+  embedMode: QEmbedMode
+  /** Convenience flag indicating whether an embed mode other than `'none'` is active. */
+  isEmbedded: boolean
+  /** Safe non-PHI opaque launch parameters (e.g. `tenantSlug`, `programId`, `patientId`, `encounterId`, `launchRole`). */
+  launchContext: Record<string, string | null>
+  /** Replaces the active launch context and updates per-tab `sessionStorage`. */
+  setLaunchContext: (ctx: Record<string, string | null>) => void
 }
 
 /**
@@ -164,9 +300,40 @@ export function QContextProvider({ children }: { children: ReactNode }) {
   const [userId, setUserId] = useState<string | undefined>(undefined)
   // Read once from the URL the dashboard opened with (as Material does), after hydration
   const [helpHelpActive, setHelpHelpActive] = useState(false)
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).has('helpHelp')) setHelpHelpActive(true)
+  const [embedMode, setEmbedMode] = useState<QEmbedMode>('none')
+  const [launchContext, setLaunchContextState] = useState<Record<string, string | null>>({})
+
+  const setLaunchContext = useCallback((ctx: Record<string, string | null>) => {
+    setLaunchContextState(ctx)
+    writeStoredLaunchContext(ctx)
   }, [])
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.has('helpHelp')) setHelpHelpActive(true)
+
+    if (params.has('embed')) {
+      const parsed = parseEmbedMode(params.get('embed'))
+      writeStoredEmbedMode(parsed)
+      setEmbedMode(parsed)
+    } else {
+      setEmbedMode(readStoredEmbedMode())
+    }
+
+    const storedLaunch = readStoredLaunchContext()
+    const { context: resolvedLaunch, updated } = resolveLaunchContextFromSearch(
+      window.location.search,
+      storedLaunch
+    )
+    if (updated) {
+      writeStoredLaunchContext(resolvedLaunch)
+    }
+    if (Object.keys(resolvedLaunch).length > 0) {
+      setLaunchContextState(resolvedLaunch)
+    }
+  }, [])
+
+  const isEmbedded = embedMode !== 'none'
 
   /**
    * Pushes a modal identifier onto the modal stack.
@@ -248,6 +415,10 @@ export function QContextProvider({ children }: { children: ReactNode }) {
         branding,
         setBranding,
         recordAnalytics,
+        embedMode,
+        isEmbedded,
+        launchContext,
+        setLaunchContext,
       }}
     >
       {children}
