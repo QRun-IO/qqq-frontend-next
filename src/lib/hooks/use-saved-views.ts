@@ -102,7 +102,7 @@ export interface SavedViewsResult {
 export function useSavedViews(tableName: string, metaData: QInstance | undefined, currentUserId: string | undefined, capabilities?: TableCapabilitiesV1): SavedViewsResult {
   const queryClient = useQueryClient()
   const processes = metaData?.processes ?? {}
-  const permitted = (name: string) => Boolean(processes[name]) && processes[name].hasPermission !== false
+  const permitted = (name: string) => processes[name]?.hasPermission === true
   const declared = capabilities?.savedViews
   const names = capabilities === undefined ? SAVED_VIEW_PROCESSES : {
     query: declared?.available ? declared.queryProcessName : undefined,

@@ -79,6 +79,9 @@ function setup(query: string, metadata: QAuthenticationMetaData | null, override
     signIn: vi.fn(async () => {}),
     signInWithPassword: vi.fn(async () => {}),
     logout: vi.fn(async () => {}),
+    switchAccount: vi.fn(async () => {}),
+    canSwitchAccount: false,
+    logoutWarning: null,
     handleOAuthCallback: vi.fn(async () => {}),
     ...overrides,
   }

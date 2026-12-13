@@ -22,6 +22,11 @@
  * returns objects denied with `DenyBehavior.DISABLED` with their permission flag
  * false. The backend always enforces; these helpers keep the UI from offering
  * (or requesting) what it would refuse.
+ *
+ * Every check fails closed: a process, report or widget is permitted only when its
+ * `hasPermission` flag is exactly `true`, as the table checks require their permission flag.
+ * The backend always serializes the flag (a primitive boolean), so a missing flag means
+ * malformed or partial metadata and is treated as denied, never as allowed.
  */
 
 import type { Capability, QProcessMetaData, QReportMetaData, QTableMetaData, QWidgetMetaData } from '@/types'
@@ -87,7 +92,7 @@ export function canDeleteRecords(table: TableAccess | undefined): boolean {
  *   `table.bulkEdit` are still launched from table actions).
  */
 export function canAccessProcess(process: Pick<QProcessMetaData, 'hasPermission'> | undefined): boolean {
-  return Boolean(process) && process?.hasPermission !== false
+  return process?.hasPermission === true
 }
 
 /**
@@ -107,7 +112,7 @@ export function canRunProcess(process: Pick<QProcessMetaData, 'isHidden' | 'hasP
  * @returns Whether the user may run the report.
  */
 export function canRunReport(report: Pick<QReportMetaData, 'hasPermission'> | undefined): boolean {
-  return Boolean(report) && report?.hasPermission !== false
+  return report?.hasPermission === true
 }
 
 /**
@@ -117,7 +122,7 @@ export function canRunReport(report: Pick<QReportMetaData, 'hasPermission'> | un
  * @returns Whether the user may load the widget's data.
  */
 export function canViewWidget(widget: Pick<QWidgetMetaData, 'hasPermission'> | undefined): boolean {
-  return Boolean(widget) && widget?.hasPermission !== false
+  return widget?.hasPermission === true
 }
 
 /**

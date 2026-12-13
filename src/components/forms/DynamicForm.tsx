@@ -183,7 +183,7 @@ interface EditScreenCronWidget {
  */
 function editScreenCronWidget(section: QTableSection, widgets: Record<string, QWidgetMetaData> | undefined): EditScreenCronWidget | undefined {
   const widget = section.widgetName ? widgets?.[section.widgetName] : undefined
-  if (!widget || widget.hasPermission === false || widget.type !== 'cronUI') return undefined
+  if (!widget || widget.hasPermission !== true || widget.type !== 'cronUI') return undefined
   const defaults = widget.defaultValues ?? {}
   if (defaults.includeOnRecordEditScreen !== true) return undefined
   const name = (value: unknown) => (typeof value === 'string' && value !== '' ? value : undefined)

@@ -906,7 +906,7 @@ function EntityFormBody(props: EntityFormProps & { prepared: PreparedForm }) {
   const renderWidgetSection = useCallback((section: QTableSection) => {
     if (isCopy || !section.widgetName) return undefined
     const widget = widgets?.[section.widgetName]
-    if (!widget || widget.hasPermission === false || !isEditableFormWidget(widget)) return undefined
+    if (!widget || widget.hasPermission !== true || !isEditableFormWidget(widget)) return undefined
     const reload = widgetReloads[widget.name]
     return (
       <FormWidgetSection

@@ -19,6 +19,7 @@
  */
 
 import type { QAuthenticationMetaData } from '@/types'
+import { getErrorMessage, getErrorStatusCode } from '@/lib/utils/error-utils'
 import apiClient from './client'
 
 /**
@@ -182,17 +183,75 @@ export async function resumeSession(): Promise<SessionResponse> {
 }
 
 /**
+ * Outcome of `POST /qqq/v1/logout`, plus whether the server could end the session.
+ *
+ * The backend answers `{ status: "LOGGED_OUT", endSessionUrl?, nativeLogoutData? }`
+ * (GC-4.3.0 unified auth contract); older backends may answer with an empty body.
+ */
+export interface LogoutResponse {
+  /** `LOGGED_OUT` when the server ended (or had already ended) the session. */
+  status?: string
+  /**
+   * The identity provider's end-session URL for this session (OAUTH2 / AUTH_0), when the
+   * backend provides one. Only absolute `http(s)` URLs are kept.
+   */
+  endSessionUrl?: string
+  /** Provider-specific logout data for native clients; unused by this app. */
+  nativeLogoutData?: unknown
+  /** True when the server could not end the session (a 5xx, network or other non-401 error). */
+  serverLogoutFailed?: boolean
+  /** The server's explanation of a failed logout, when {@link serverLogoutFailed} is set. */
+  serverError?: string
+}
+
+/**
+ * Keeps an end-session URL only when it is an absolute `http:` or `https:` URL, so a
+ * malformed response can never send the browser to a `javascript:` or relative target.
+ *
+ * @param value - The `endSessionUrl` from the logout response.
+ * @returns The URL, or undefined.
+ */
+export function safeEndSessionUrl(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !value.trim()) return undefined
+  try {
+    const url = new URL(value.trim())
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.toString() : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
  * Terminates the current server session via `POST /logout` and clears all
  * locally cached auth state.
  *
- * Clears the authentication metadata cache and removes any `accessToken`
- * stored in `localStorage`.
+ * Local state is always cleared (the authentication metadata cache and any
+ * `accessToken` in `localStorage`), whatever the server answered. A 401 means the
+ * session had already expired, which is a successful logout. Any other failure is
+ * never swallowed: it is reported as `serverLogoutFailed` with the server's message,
+ * so the caller can tell the user the server session may still be active.
+ *
+ * @returns The parsed logout response.
  */
-export async function logout(): Promise<void> {
-  await apiClient.post('/logout')
+export async function logout(): Promise<LogoutResponse> {
+  let result: LogoutResponse
+  try {
+    const body = await apiClient.post<unknown>('/logout')
+    const parsed = body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : {}
+    result = {
+      status: typeof parsed.status === 'string' ? parsed.status : 'LOGGED_OUT',
+      endSessionUrl: safeEndSessionUrl(parsed.endSessionUrl),
+      ...(parsed.nativeLogoutData !== undefined ? { nativeLogoutData: parsed.nativeLogoutData } : {}),
+    }
+  } catch (error) {
+    result = getErrorStatusCode(error) === 401
+      ? { status: 'LOGGED_OUT' }
+      : { serverLogoutFailed: true, serverError: getErrorMessage(error, 'The server did not respond.') }
+  }
   clearAuthMetadataCache()
   // Also clear the access token from localStorage
   if (typeof window !== 'undefined') {
     localStorage.removeItem('accessToken')
   }
+  return result
 }

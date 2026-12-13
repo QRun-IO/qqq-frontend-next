@@ -129,7 +129,7 @@ function readLink(value: unknown): AccountMenuLink | undefined {
 export function accountMenuLinkGroups(metadata: Pick<QInstance, 'widgets'> | undefined): AccountMenuLinkGroup[] {
   const groups: AccountMenuLinkGroup[] = []
   for (const [name, widget] of Object.entries(metadata?.widgets ?? {})) {
-    if (widget?.type !== ACCOUNT_MENU_LINKS_WIDGET_TYPE || widget.hasPermission === false) continue
+    if (widget?.type !== ACCOUNT_MENU_LINKS_WIDGET_TYPE || widget.hasPermission !== true) continue
     const declared = widget.defaultValues?.links
     if (!Array.isArray(declared)) continue
     const links = declared.flatMap((entry) => readLink(entry) ?? []).slice(0, ACCOUNT_MENU_LINKS_MAX)

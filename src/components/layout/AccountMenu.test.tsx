@@ -73,6 +73,32 @@ describe('AccountMenu', () => {
     expect(logout).toHaveBeenCalledTimes(1)
   })
 
+  it('offers both sign-out tiers: Switch account (identity provider) and Sign out (this app)', async () => {
+    const user = userEvent.setup()
+    const logout = vi.fn()
+    const switchAccount = vi.fn()
+    render(<AccountMenu userName="Alice" logout={logout} switchAccount={switchAccount} />)
+    await user.click(screen.getByRole('button', { name: 'Account: Alice' }))
+    const switchItem = screen.getByRole('menuitem', { name: 'Switch account' })
+    expect(switchItem).toHaveAttribute('data-qqq-id', 'menu-item-switch-account')
+    expect(switchItem).toHaveAccessibleDescription('Also signs out of your organization')
+    await user.click(switchItem)
+    expect(switchAccount).toHaveBeenCalledTimes(1)
+    expect(logout).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Account: Alice' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Sign out' }))
+    expect(logout).toHaveBeenCalledTimes(1)
+    expect(switchAccount).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers no Switch account item without an identity provider sign-out', async () => {
+    const user = userEvent.setup()
+    render(<AccountMenu userName="Alice" logout={vi.fn()} />)
+    await user.click(screen.getByRole('button', { name: 'Account: Alice' }))
+    expect(screen.getByRole('menuitem', { name: 'Sign out' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Switch account' })).toBeNull()
+  })
+
   it('switches dark mode without leaving the page', async () => {
     const user = userEvent.setup()
     render(<AccountMenu userName="Alice" />)

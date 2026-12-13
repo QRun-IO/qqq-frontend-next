@@ -23,6 +23,7 @@ import { readRealtimeStream, updateRealtimeSubscriptions } from './realtime'
 vi.mock('./client', () => ({
   default: { get: vi.fn(), post: vi.fn(), notifyUnauthorized: vi.fn(), sessionSignal: () => new AbortController().signal },
   CLIENT_CHANNEL_HEADER: { 'X-QQQ-Client': 'next-ui' },
+  CSRF_HEADER: { 'X-QQQ-CSRF': '1' },
   userTimeZoneHeader: () => ({}),
 }))
 beforeEach(() => vi.clearAllMocks())
@@ -54,7 +55,8 @@ it('sends an authenticated keepalive departure for the last lease and tolerates 
     method: 'DELETE',
     credentials: 'include',
     keepalive: true,
-    headers: { 'Content-Type': 'application/json', 'X-QQQ-Client': 'next-ui' },
+    // a DELETE: it carries the CSRF header every state-changing request does (GC-4.3.0)
+    headers: { 'Content-Type': 'application/json', 'X-QQQ-Client': 'next-ui', 'X-QQQ-CSRF': '1' },
     body: JSON.stringify({ connectionId: 'lease-1', table: 'person', pk: '1', sequence: 3 }),
   })
   request.mockRejectedValue(new TypeError('Network unavailable'))

@@ -32,7 +32,7 @@ vi.mock('@/lib/api/auth', () => ({
   clearAuthMetadataCache: vi.fn(),
 }))
 
-import { createPasswordSession, getAuthenticationMetaData, logout, manageSession, resumeSession } from '@/lib/api/auth'
+import { createPasswordSession, getAuthenticationMetaData, logout, manageSession, resumeSession, type LogoutResponse } from '@/lib/api/auth'
 import { AuthProvider } from './auth-provider'
 import { useAuth } from './use-auth'
 import * as oidc from './oidc'
@@ -91,7 +91,7 @@ describe('AuthProvider with TABLE_BASED authentication', () => {
     const read = vi.spyOn(Document.prototype, 'cookie', 'get')
     const write = vi.spyOn(Document.prototype, 'cookie', 'set')
     vi.mocked(createPasswordSession).mockResolvedValue({ uuid: 's-1', values: { user: { name: 'Tess Table', username: 'tess.table' } } })
-    vi.mocked(logout).mockResolvedValue(undefined)
+    vi.mocked(logout).mockResolvedValue({ status: 'LOGGED_OUT' })
     render(<AuthProvider><Probe /></AuthProvider>)
     await screen.findByText('signed out: no error')
     await act(async () => { await auth?.signInWithPassword('tess.table', 'table:pass-2026') })
@@ -107,8 +107,8 @@ describe('AuthProvider with TABLE_BASED authentication', () => {
 
   it.each([false, true])('keeps authentication loading until logout settles (failure: %s)', async (fails) => {
     let finishLogout!: () => void
-    vi.mocked(logout).mockReturnValue(new Promise<void>((resolve, reject) => {
-      finishLogout = () => fails ? reject(new Error('Logout unavailable')) : resolve()
+    vi.mocked(logout).mockReturnValue(new Promise<LogoutResponse>((resolve, reject) => {
+      finishLogout = () => fails ? reject(new Error('Logout unavailable')) : resolve({ status: 'LOGGED_OUT' })
     }))
     vi.mocked(createPasswordSession).mockResolvedValue({ values: { user: { name: 'Tess Table', username: 'tess.table' } } })
     render(<AuthProvider><Probe /></AuthProvider>)
@@ -124,16 +124,16 @@ describe('AuthProvider with TABLE_BASED authentication', () => {
     expect(auth?.isLoading).toBe(false)
   })
 
-  it('leaves loading when provider logout falls back to the local login page', async () => {
+  it('leaves loading when switch-account (provider) logout falls back to the local login page', async () => {
     vi.mocked(getAuthenticationMetaData).mockResolvedValueOnce({ name: 'oauth', type: 'OAUTH2' })
     vi.mocked(resumeSession).mockResolvedValue({ values: { user: { name: 'Tess Table', username: 'tess.table' } } })
-    vi.mocked(logout).mockResolvedValue(undefined)
+    vi.mocked(logout).mockResolvedValue({ status: 'LOGGED_OUT' })
     setSessionHint(true)
     const endSession = vi.spyOn(oidc, 'buildEndSessionUrl').mockRejectedValue(new Error('Provider unavailable'))
     try {
       render(<AuthProvider><Probe /></AuthProvider>)
       await screen.findByText('Tess Table <tess.table>')
-      await act(async () => { await auth?.logout() })
+      await act(async () => { await auth?.switchAccount() })
       expect(endSession).toHaveBeenCalled()
       expect(screen.getByText('signed out: no error')).toBeInTheDocument()
       expect(auth?.isLoading).toBe(false)
@@ -142,17 +142,17 @@ describe('AuthProvider with TABLE_BASED authentication', () => {
     }
   })
 
-  it('keeps loading after provider logout starts an external navigation', async () => {
+  it('keeps loading after switch-account (provider) logout starts an external navigation', async () => {
     vi.mocked(getAuthenticationMetaData).mockResolvedValueOnce({ name: 'oauth', type: 'OAUTH2' })
     vi.mocked(resumeSession).mockResolvedValue({ values: { user: { name: 'Tess Table', username: 'tess.table' } } })
-    vi.mocked(logout).mockResolvedValue(undefined)
+    vi.mocked(logout).mockResolvedValue({ status: 'LOGGED_OUT' })
     setSessionHint(true)
     const endSession = vi.spyOn(oidc, 'buildEndSessionUrl').mockResolvedValue('https://idp.example/logout')
     try {
       render(<AuthProvider><Probe /></AuthProvider>)
       await screen.findByText('Tess Table <tess.table>')
       // jsdom leaves the document in place when location.assign starts navigation.
-      await act(async () => { await auth?.logout() })
+      await act(async () => { await auth?.switchAccount() })
       expect(endSession).toHaveBeenCalled()
       expect(screen.getByText('loading')).toBeInTheDocument()
       expect(auth?.isLoading).toBe(true)

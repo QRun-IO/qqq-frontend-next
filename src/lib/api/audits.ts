@@ -58,9 +58,9 @@ export function auditSource(metaData: QInstance | undefined, capabilities?: Tabl
   const audits = capabilities?.audits
   if (audits?.available) return audits.processName ? 'process' : audits.tableName ? 'table' : null
   const process = metaData?.processes?.[AUDIT_PROCESS_NAME]
-  if (process && process.hasPermission !== false) return 'process'
+  if (process?.hasPermission === true) return 'process'
   const table = metaData?.tables?.[AUDIT_TABLE_NAME]
-  if (table && table.readPermission !== false) return 'table'
+  if (table?.readPermission === true) return 'table'
   return null
 }
 

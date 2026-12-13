@@ -24,7 +24,7 @@ import { processInit } from '@/lib/api/processes'
 import { useSavedView, useSavedViews } from './use-saved-views'
 
 vi.mock('@/lib/api/processes', () => ({ processInit: vi.fn() }))
-const instance = { processes: { querySavedView: {}, storeSavedView: {}, deleteSavedView: {} } } as unknown as QInstance
+const instance = { processes: { querySavedView: { hasPermission: true }, storeSavedView: { hasPermission: true }, deleteSavedView: { hasPermission: true } } } as unknown as QInstance
 function wrapper() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return function Wrapper({ children }: { children: React.ReactNode }) {
@@ -37,6 +37,12 @@ it('retains legacy process discovery only when capabilities are absent', async (
   await waitFor(() => expect(result.current.yourViews).toHaveLength(1))
   expect(processInit).toHaveBeenCalledWith('querySavedView', expect.any(Object))
   expect(result.current.canStore).toBe(true)
+})
+it('fails closed for legacy saved-view processes without a permission flag', () => {
+  const unflagged = { processes: { querySavedView: {}, storeSavedView: {}, deleteSavedView: {} } } as unknown as QInstance
+  const { result } = renderHook(() => useSavedViews('person', unflagged, 'me'), { wrapper: wrapper() })
+  expect(result.current.isAvailable).toBe(false)
+  expect(result.current.canStore).toBe(false)
 })
 it('uses declared names for list, store, delete and individual saved views', async () => {
   const capabilities = { savedViews: { available: true, queryProcessName: 'customQuery', storeProcessName: 'customStore', deleteProcessName: 'customDelete' } }

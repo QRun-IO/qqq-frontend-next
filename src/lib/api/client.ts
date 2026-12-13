@@ -71,6 +71,37 @@ export function userTimeZoneHeader(): Record<string, string> {
 export const CLIENT_CHANNEL_HEADER = { 'X-QQQ-Client': 'next-ui' } as const
 
 /**
+ * The header every state-changing request carries (GC-4.3.0 unified auth contract). The
+ * backend's CSRF guard refuses a cookie-authenticated POST, PUT, PATCH or DELETE without it:
+ * a cross-site form or simple request cannot set a custom header, so its presence proves the
+ * request came from this app's scripts.
+ */
+export const CSRF_HEADER = { 'X-QQQ-CSRF': '1' } as const
+
+/** HTTP methods that change server state and so carry {@link CSRF_HEADER}. */
+const STATE_CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+
+/**
+ * Whether a request method changes server state.
+ *
+ * @param method - The HTTP method, in any case; GET when absent.
+ * @returns True for POST, PUT, PATCH and DELETE.
+ */
+export function isStateChangingMethod(method: string | undefined): boolean {
+  return STATE_CHANGING_METHODS.has((method ?? 'GET').toUpperCase())
+}
+
+/**
+ * The CSRF header for a request made outside this client (`fetch` streams, keepalive beacons).
+ *
+ * @param method - The request's HTTP method.
+ * @returns {@link CSRF_HEADER} for a state-changing method, otherwise no headers.
+ */
+export function csrfHeaders(method: string | undefined): Record<string, string> {
+  return isStateChangingMethod(method) ? { ...CSRF_HEADER } : {}
+}
+
+/**
  * Singleton HTTP client wrapping Axios for all QQQ API communication.
  *
  * Automatically attaches the `sessionUUID` cookie on every request via
@@ -129,6 +160,8 @@ class APIClient {
       const now = Date.now()
       this.requestSentAt = now
       for (const [name, value] of Object.entries(userActivityHeader(now))) config.headers.set(name, value)
+      // state-changing requests prove they come from this app (the backend's CSRF guard)
+      for (const [name, value] of Object.entries(csrfHeaders(config.method))) config.headers.set(name, value)
       const sessionSignal = this.sessionAbort.signal
       config.signal = config.signal ? anyAbortSignal([config.signal as AbortSignal, sessionSignal]) : sessionSignal
       return config

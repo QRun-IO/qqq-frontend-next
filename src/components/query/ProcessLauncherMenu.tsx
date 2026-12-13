@@ -95,7 +95,7 @@ export function buildActionEntries({ tableMetaData, allProcesses, processes, sel
     const name = capabilities === undefined ? `${tableMetaData.name}.${action.suffix}` : declared?.available ? declared.processName : undefined
     if (!name) continue
     const process = allProcesses[name]
-    if (!process || process.hasPermission === false) continue
+    if (!process || process.hasPermission !== true) continue
     if (capabilities === undefined && (!hasCapability(tableMetaData, action.capability) || !tableMetaData[action.permission])) continue
     bulk.push({
       key: action.suffix,
@@ -115,11 +115,11 @@ export function buildActionEntries({ tableMetaData, allProcesses, processes, sel
     return { key: process.name, label: process.label, process, iconName: process.iconName || DEFAULT_PROCESS_ICON, icon: process.icon, blockedMessage }
   }
   const table = processes
-    .filter((p) => p.tableName === tableMetaData.name && !p.isHidden && p.hasPermission !== false)
+    .filter((p) => p.tableName === tableMetaData.name && !p.isHidden && p.hasPermission === true)
     .sort((a, b) => a.label.localeCompare(b.label))
     .map(processEntry)
   const added = processes
-    .filter((p) => p.tableName !== tableMetaData.name && p.hasPermission !== false && !bulk.some((entry) => entry.process.name === p.name))
+    .filter((p) => p.tableName !== tableMetaData.name && p.hasPermission === true && !bulk.some((entry) => entry.process.name === p.name))
     .map(processEntry)
   return { bulk, table, added }
 }

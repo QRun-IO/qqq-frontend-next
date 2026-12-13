@@ -17,6 +17,7 @@
 // Tests for auth API functions
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { AxiosError, type AxiosResponse } from 'axios'
 
 // Mock the API client
 vi.mock('./client', () => ({
@@ -27,6 +28,18 @@ vi.mock('./client', () => ({
     getInstance: () => ({ defaults: { baseURL: '/qqq/v1' } }),
   },
 }))
+
+/**
+ * An HTTP error as axios reports it.
+ *
+ * @param status - The response status.
+ * @param error - The backend's error message.
+ * @returns The error.
+ */
+function httpError(status: number, error: string): AxiosError {
+  const response = { status, statusText: '', data: { error }, headers: {}, config: {} } as AxiosResponse
+  return new AxiosError(`Request failed with status code ${status}`, 'ERR_BAD_RESPONSE', undefined, undefined, response)
+}
 
 describe('Auth API', () => {
   beforeEach(() => {
@@ -137,6 +150,57 @@ describe('Auth API', () => {
     expect(apiClient.post).toHaveBeenCalledWith('/logout')
     expect(localStorage.getItem('qqqAuthMetadata:/qqq/v1')).toBeNull()
     expect(localStorage.getItem('accessToken')).toBeNull()
+  })
+
+  it('returns the parsed logout response with the end-session URL (GC-4.3.0 contract)', async () => {
+    const { default: apiClient } = await import('./client')
+    vi.mocked(apiClient.post).mockResolvedValue({ status: 'LOGGED_OUT', endSessionUrl: 'https://idp.example/logout?id_token_hint=t', nativeLogoutData: { a: 1 } })
+    const { logout } = await import('./auth')
+    await expect(logout()).resolves.toEqual({ status: 'LOGGED_OUT', endSessionUrl: 'https://idp.example/logout?id_token_hint=t', nativeLogoutData: { a: 1 } })
+  })
+
+  it('treats an empty logout body from an older backend as logged out', async () => {
+    const { default: apiClient } = await import('./client')
+    vi.mocked(apiClient.post).mockResolvedValue('')
+    const { logout } = await import('./auth')
+    await expect(logout()).resolves.toEqual({ status: 'LOGGED_OUT', endSessionUrl: undefined })
+  })
+
+  it('drops an end-session URL that is not absolute http(s)', async () => {
+    const { default: apiClient } = await import('./client')
+    const { logout, safeEndSessionUrl } = await import('./auth')
+    for (const bad of ['javascript:alert(1)', '/login', 'data:text/html,x', '', 42, null]) {
+      vi.mocked(apiClient.post).mockResolvedValue({ status: 'LOGGED_OUT', endSessionUrl: bad })
+      expect((await logout()).endSessionUrl).toBeUndefined()
+      expect(safeEndSessionUrl(bad)).toBeUndefined()
+    }
+    expect(safeEndSessionUrl('https://idp.example/logout')).toBe('https://idp.example/logout')
+  })
+
+  it('treats a 401 from logout as an already-expired session, not a failure', async () => {
+    const { default: apiClient } = await import('./client')
+    vi.mocked(apiClient.post).mockRejectedValue(httpError(401, 'Session is expired.'))
+    localStorage.setItem('accessToken', 'test-token')
+    const { logout } = await import('./auth')
+    await expect(logout()).resolves.toEqual({ status: 'LOGGED_OUT' })
+    expect(localStorage.getItem('accessToken')).toBeNull()
+  })
+
+  it('reports a 500 or network failure instead of swallowing it, and still clears local state', async () => {
+    const { default: apiClient } = await import('./client')
+    const { logout } = await import('./auth')
+    vi.mocked(apiClient.post).mockRejectedValue(httpError(500, 'Session store unavailable'))
+    localStorage.setItem('qqqAuthMetadata:/qqq/v1', JSON.stringify({ data: {}, timestamp: Date.now() }))
+    localStorage.setItem('accessToken', 'test-token')
+    const failed = await logout()
+    expect(failed.serverLogoutFailed).toBe(true)
+    expect(failed.serverError).toBe('Session store unavailable')
+    expect(failed.status).toBeUndefined()
+    expect(localStorage.getItem('qqqAuthMetadata:/qqq/v1')).toBeNull()
+    expect(localStorage.getItem('accessToken')).toBeNull()
+
+    vi.mocked(apiClient.post).mockRejectedValue(new Error('Network Error'))
+    await expect(logout()).resolves.toMatchObject({ serverLogoutFailed: true, serverError: 'Network Error' })
   })
 
   it('posts manageSession as the JSON body v1 reads (QRun-IO/qqq#670)', async () => {

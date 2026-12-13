@@ -26,7 +26,7 @@
 import React, { useState } from 'react'
 import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
-import { Bug, ChevronDown, ExternalLink, Info, LogOut, Moon, Settings, Wrench } from 'lucide-react'
+import { Bug, ChevronDown, ExternalLink, Info, LogOut, Moon, Settings, Users, Wrench } from 'lucide-react'
 
 import { useMetaData } from '@/lib/hooks/use-metadata'
 import { toolsTarget } from '@/components/tools/tools-catalog'
@@ -54,8 +54,13 @@ export interface AccountMenuProps {
   userName?: string
   /** Email of the signed-in user. */
   userEmail?: string
-  /** Signs out; the Sign out item is shown only with it. */
+  /** Signs out of this app (the QQQ session); the Sign out item is shown only with it. */
   logout?: () => void
+  /**
+   * Signs out of this app and of the identity provider, so another person can sign in
+   * (OAUTH2 / AUTH_0); the Switch account item is shown only with it.
+   */
+  switchAccount?: () => void
   /**
    * Items shown first on compact screens, where the header has no room for them (Help, Ask).
    * Each must have a `menuitem` role; call `close` when chosen.
@@ -69,7 +74,7 @@ export interface AccountMenuProps {
  * @param props - Component properties.
  * @returns The avatar button and menu.
  */
-export function AccountMenu({ userName, userEmail, logout, compactItems }: AccountMenuProps) {
+export function AccountMenu({ userName, userEmail, logout, switchAccount, compactItems }: AccountMenuProps) {
   // the photo (or the Gravatar the user chose, served by the server) and the name from their
   // profile; else initials. Branding alone never sends anyone's email hash to a third party.
   const profile = useMyProfile()
@@ -104,7 +109,7 @@ export function AccountMenu({ userName, userEmail, logout, compactItems }: Accou
         )}
       >
         {(close) => (
-          <AccountMenuItems displayName={displayName} userEmail={userEmail} logout={logout} close={close} compactItems={compactItems}
+          <AccountMenuItems displayName={displayName} userEmail={userEmail} logout={logout} switchAccount={switchAccount} close={close} compactItems={compactItems}
             aboutLabel={`About ${appName ?? ABOUT_FALLBACK_NAME}`} release={build.release} onAbout={() => setAboutOpen(true)} />
         )}
       </HeaderMenu>
@@ -120,10 +125,11 @@ export function AccountMenu({ userName, userEmail, logout, compactItems }: Accou
  * @param props - Component properties.
  * @returns The items.
  */
-function AccountMenuItems({ displayName, userEmail, logout, close, compactItems, aboutLabel, release, onAbout }: {
+function AccountMenuItems({ displayName, userEmail, logout, switchAccount, close, compactItems, aboutLabel, release, onAbout }: {
   displayName: string
   userEmail?: string
   logout?: () => void
+  switchAccount?: () => void
   close: (then?: () => void) => void
   compactItems?: (close: (then?: () => void) => void) => React.ReactNode
   /** The About item's text ("About Acme Orders"). */
@@ -237,14 +243,24 @@ function AccountMenuItems({ displayName, userEmail, logout, close, compactItems,
           {release && <span className="block truncate text-xs font-normal text-muted-foreground" data-qqq-id="menu-item-about-release">{release}</span>}
         </span>
       </button>
+      {(logout || switchAccount) && <HeaderMenuSeparator />}
+      {/* Two tiers: Sign out ends this app's session; Switch account also ends the identity
+          provider session, so the next person on a shared device signs in as themselves */}
+      {switchAccount && (
+        <button type="button" role="menuitem" onClick={() => close(switchAccount)} className={HEADER_MENU_ITEM_CLASS}
+          aria-label="Switch account" aria-describedby="account-menu-switch-account-hint" data-qqq-id="menu-item-switch-account">
+          <Users className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate">Switch account</span>
+            <span id="account-menu-switch-account-hint" className="block truncate text-xs font-normal text-muted-foreground">Also signs out of your organization</span>
+          </span>
+        </button>
+      )}
       {logout && (
-        <>
-          <HeaderMenuSeparator />
-          <button type="button" role="menuitem" onClick={() => close(logout)} className={HEADER_MENU_ITEM_CLASS} data-qqq-id="sidenav-logout-button">
-            <LogOut className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-            Sign out
-          </button>
-        </>
+        <button type="button" role="menuitem" onClick={() => close(logout)} className={HEADER_MENU_ITEM_CLASS} data-qqq-id="sidenav-logout-button">
+          <LogOut className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+          Sign out
+        </button>
       )}
     </>
   )

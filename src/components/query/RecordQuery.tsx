@@ -393,7 +393,7 @@ export function RecordQuery({ tableName, tableMetaData: sourceTableMetaData, all
   const [storageReady, setStorageReady] = useState(false)
   // Column statistics need the table's QUERY_STATS capability and the columnStats process
   const statsProcess = allProcesses[COLUMN_STATS_PROCESS]
-  const canShowStats = hasCapability(tableMetaData, 'QUERY_STATS') && Boolean(statsProcess) && statsProcess?.hasPermission !== false
+  const canShowStats = hasCapability(tableMetaData, 'QUERY_STATS') && Boolean(statsProcess) && statsProcess?.hasPermission === true
   // Stable, so the grid's memoized rows are not re-rendered by a new handler each render
   const openColumnStats = useCallback((name: string, label: string) => setStatsColumn({ name, label }), [setStatsColumn])
 

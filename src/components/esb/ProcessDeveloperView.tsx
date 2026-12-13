@@ -48,7 +48,7 @@ export function ProcessDeveloperView({ process, esb }: ProcessDeveloperViewProps
     ['Label', process.label],
     ['Steps', String((process.frontendSteps ?? []).length)],
     ['Table', process.tableName || '—'],
-    ['Access', process.hasPermission === false ? 'Denied' : 'Allowed'],
+    ['Access', process.hasPermission === true ? 'Allowed' : 'Denied'],
   ]
 
   return (

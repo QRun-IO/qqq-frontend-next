@@ -23,6 +23,7 @@ import {
   canInsertRecords,
   canReadRecords,
   canRunProcess,
+  canRunReport,
   canViewWidget,
 } from './permissions'
 
@@ -59,5 +60,25 @@ describe('permission gating (QRun-IO/qqq#671)', () => {
   it('loads widgets only when permitted', () => {
     expect(canViewWidget({ hasPermission: true })).toBe(true)
     expect(canViewWidget({ hasPermission: false })).toBe(false)
+  })
+  it('runs reports only when permitted', () => {
+    expect(canRunReport({ hasPermission: true })).toBe(true)
+    expect(canRunReport({ hasPermission: false })).toBe(false)
+    expect(canRunReport(undefined)).toBe(false)
+  })
+
+  // Fail closed: metadata missing the flag (malformed, partial or a stub) never grants access.
+  it('treats a missing or non-boolean hasPermission flag as denied for processes, reports and widgets', () => {
+    const missing = { hasPermission: undefined } as unknown as { hasPermission: boolean }
+    const nonBoolean = { hasPermission: 'true' } as unknown as { hasPermission: boolean }
+    expect(canAccessProcess(missing)).toBe(false)
+    expect(canAccessProcess({} as { hasPermission: boolean })).toBe(false)
+    expect(canRunProcess({ ...missing, isHidden: false })).toBe(false)
+    expect(canRunReport(missing)).toBe(false)
+    expect(canViewWidget(missing)).toBe(false)
+    expect(canViewWidget(undefined)).toBe(false)
+    expect(canAccessProcess(nonBoolean)).toBe(false)
+    expect(canRunReport(nonBoolean)).toBe(false)
+    expect(canViewWidget(nonBoolean)).toBe(false)
   })
 })

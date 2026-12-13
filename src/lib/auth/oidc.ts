@@ -292,3 +292,13 @@ export async function buildEndSessionUrl(authMeta: QAuthenticationMetaData, post
   if (!endpoint) return null
   return `${endpoint}?${new URLSearchParams({ client_id: clientId, post_logout_redirect_uri: postLogoutRedirect })}`
 }
+
+/**
+ * Sends the browser to an identity provider page (its end-session endpoint). A separate
+ * function so the destination can be observed in tests.
+ *
+ * @param url - The absolute provider URL.
+ */
+export function navigateToProvider(url: string): void {
+  window.location.assign(url)
+}

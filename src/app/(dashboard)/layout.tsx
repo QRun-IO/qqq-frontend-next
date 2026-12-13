@@ -86,7 +86,7 @@ import { NotificationBannerSlot } from '@/components/alerts/NotificationBannerSl
 function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const router = useRouter()
   const pathname = usePathname()
-  const { isAuthenticated, isLoading: authLoading, user, logout } = useAuth()
+  const { isAuthenticated, isLoading: authLoading, user, logout, switchAccount, canSwitchAccount } = useAuth()
   const { setPathToLabelMap, setBranding, setAccentColor, setUserId, pageHeader, embedMode, isEmbedded } = useQContext()
 
   // Mobile sidebar drawer state
@@ -361,6 +361,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                   userName={user?.name}
                   userEmail={user?.email}
                   logout={logout}
+                  switchAccount={canSwitchAccount ? switchAccount : undefined}
                   compactItems={(close) => (
                     <>
                       {/* the compact header has no room for Help and Ask: they lead this menu (help stays in one place) */}
