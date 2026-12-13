@@ -80,7 +80,7 @@ export function prepareCopyTree(table: QTableMetaData, source: QRecord, tables: 
    */
   function visit(active: QTableMetaData, record: QRecord, path: (string | number)[], assigned: string[]): CopyNode {
     if (!active.fields || !active.sections || record.tableName !== active.name) throw new Error('Full copy metadata is unavailable.')
-    if (!active.readPermission || !active.insertPermission) throw new Error(`Cannot read and create ${active.label} records for full copy.`)
+    if (active.readPermission !== true || active.insertPermission !== true) throw new Error(`Cannot read and create ${active.label} records for full copy.`)
     const fields = Object.values(active.fields).filter(field => field.isEditable && !field.isHidden && !assigned.includes(field.name)).map(field => field.name)
     for (const name of fields) {
       if (name !== active.primaryKeyField && !Object.prototype.hasOwnProperty.call(record.values, name)) throw new Error(`Full copy source value for ${active.fields[name].label} is unavailable.`)

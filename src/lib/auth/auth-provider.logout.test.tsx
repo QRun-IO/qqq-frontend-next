@@ -122,6 +122,37 @@ describe('AuthProvider two-tier logout', () => {
     expect(navigate).toHaveBeenCalledWith('https://idp.example/realm/protocol/openid-connect/logout?client_id=qqq')
   })
 
+  // A-15: the final URL is validated immediately before leaving, whichever source it came from
+  it.each([
+    ['an off-origin', 'https://evil.example/logout'],
+    ['a plain-http', 'http://idp.example/realm/logout'],
+    ['a credential-bearing', 'https://user:pass@idp.example/realm/logout'],
+  ])('Switch account refuses %s end-session URL from the backend and signs out locally', async (_label, url) => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('down', { status: 503 })))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    vi.mocked(logout).mockResolvedValue({ status: 'LOGGED_OUT', endSessionUrl: url })
+    await signedInAs(oauth2)
+    await act(async () => { await auth?.switchAccount() })
+    expect(navigate).not.toHaveBeenCalled()
+    expect(warn).toHaveBeenCalled()
+    expect(isSignedOut()).toBe(true)
+    expect(getStoredUser()).toBeNull()
+    vi.unstubAllGlobals()
+  })
+
+  it('Switch account refuses a discovery fallback URL that is not on the provider origin', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('down', { status: 503 })))
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    vi.mocked(logout).mockResolvedValue({ status: 'LOGGED_OUT' })
+    endSessionUrl.mockResolvedValue('https://evil.example/protocol/openid-connect/logout?client_id=qqq')
+    await signedInAs(oauth2)
+    await act(async () => { await auth?.switchAccount() })
+    expect(endSessionUrl).toHaveBeenCalled()
+    expect(navigate).not.toHaveBeenCalled()
+    expect(isSignedOut()).toBe(true)
+    vi.unstubAllGlobals()
+  })
+
   it('Switch account falls back to Auth0 /v2/logout for AUTH_0 without a backend end-session URL', async () => {
     vi.mocked(logout).mockResolvedValue({ status: 'LOGGED_OUT' })
     await signedInAs(auth0)

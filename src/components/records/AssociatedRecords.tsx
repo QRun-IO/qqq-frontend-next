@@ -37,6 +37,7 @@ import { FieldValue } from './FieldValue'
 import { RecordHoverCard } from './RecordHoverCard'
 import { EntityForm } from '@/components/forms/EntityForm'
 import { useRestoreFocus } from '@/lib/hooks/use-restore-focus'
+import { canInsertRecords, canReadRecords } from '@/lib/auth/permissions'
 
 interface AssociatedRecordsProps {
   association: QAssociation
@@ -84,7 +85,7 @@ export function AssociatedRecords({
   const headingId = useId()
   const associationId = encodeURIComponent(association.name)
   const reverse = joinTableMetaData ? association.join.leftTable !== parentTableMetaData.name : false
-  const availableRecords = joinTableMetaData && !reverse && joinTableMetaData.readPermission ? loadedRecords : undefined
+  const availableRecords = joinTableMetaData && !reverse && canReadRecords(joinTableMetaData) ? loadedRecords : undefined
   // stable arrays per page, so the preview gallery's items are not rebuilt on every render
   const shownRecords = useMemo(() => (availableRecords ?? []).slice(0, visibleCount), [availableRecords, visibleCount])
   const joinFields = joinTableMetaData?.fields
@@ -119,7 +120,7 @@ export function AssociatedRecords({
     skip: 0,
     limit: 25,
   } : undefined
-  const viewAllHref = joinTableMetaData.readPermission && filter
+  const viewAllHref = canReadRecords(joinTableMetaData) && filter
     ? `/app/${encodeURIComponent(joinTableMetaData.name)}?filter=${encodeURIComponent(serializeFilter(filter))}${fromParams}`
     : undefined
 
@@ -156,7 +157,7 @@ export function AssociatedRecords({
               <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
             </Link>
           )}
-          {joinTableMetaData.insertPermission && fixedValues && (
+          {canInsertRecords(joinTableMetaData) && fixedValues && (
             <button
               type="button"
               onClick={() => setCreateDialogOpen(true)}
@@ -200,7 +201,7 @@ export function AssociatedRecords({
                       {field.label}
                     </th>
                   ))}
-                  {joinTableMetaData.readPermission && (
+                  {canReadRecords(joinTableMetaData) && (
                     <th scope="col" className="px-3 py-2.5 text-right text-xs font-medium text-muted-foreground">
                       <span className="sr-only">Actions</span>
                     </th>
@@ -212,7 +213,7 @@ export function AssociatedRecords({
                   {shownRecords.map((childRecord, rowIdx) => {
                     const childPk =
                       childRecord.values[joinTableMetaData.primaryKeyField] as string | number
-                    const recordHref = joinTableMetaData.readPermission && childPk !== undefined
+                    const recordHref = canReadRecords(joinTableMetaData) && childPk !== undefined
                       ? `/app/${encodeURIComponent(joinTableMetaData.name)}/${encodeURIComponent(String(childPk))}${fromParamsFirst}`
                       : undefined
                     return (
@@ -293,7 +294,7 @@ export function AssociatedRecords({
         </>
       )}
       {/* Create child record dialog */}
-      {joinTableMetaData.insertPermission && fixedValues && (
+      {canInsertRecords(joinTableMetaData) && fixedValues && (
         <CreateChildRecordDialog
           open={createDialogOpen}
           onOpenChange={setCreateDialogOpen}

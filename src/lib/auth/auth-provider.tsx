@@ -88,6 +88,7 @@ import {
   PKCE_STORAGE,
   redirectUri,
   startAuthorizationRedirect,
+  validateProviderLogoutUrl,
 } from './oidc'
 import { currentReturnTo } from './return-to'
 
@@ -497,12 +498,15 @@ export function AuthProvider({ children, onAuthError }: AuthProviderProps) {
       if (providerLogout && metadata) {
         try {
           // the backend's end-session URL for this session first, else the provider's own
-          const target = result.endSessionUrl ?? await buildEndSessionUrl(metadata, `${window.location.origin}/login`)
+          const candidate = result.endSessionUrl ?? await buildEndSessionUrl(metadata, `${window.location.origin}/login`)
+          // validated right before leaving, whichever source it came from (A-15)
+          const target = candidate ? await validateProviderLogoutUrl(metadata, candidate) : null
           if (target) {
             navigateToProvider(target)
             leavingForProvider = true
             return
           }
+          if (candidate) console.warn('[Auth] Identity provider sign-out URL refused: not an https URL on the provider origin.')
         } catch (error) {
           console.warn('[Auth] Identity provider sign-out unavailable:', error instanceof Error ? error.message : error)
         }

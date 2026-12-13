@@ -117,7 +117,7 @@ export default function RecordViewPage() {
   // when an associated table is hidden from the user or listed without read permission
   // (DenyBehavior.DISABLED; its panel says the records are unavailable). A denial must not
   // hide the base record.
-  const unreadableTargets = readableTargets.filter((name) => metaData?.tables?.[name]?.readPermission === false)
+  const unreadableTargets = readableTargets.filter((name) => !canReadRecords(metaData?.tables?.[name]))
   const associations = useRecord({
     tableName: slug,
     primaryKey: recordId,

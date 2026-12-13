@@ -143,7 +143,8 @@ describe('AuthProvider with TABLE_BASED authentication', () => {
   })
 
   it('keeps loading after switch-account (provider) logout starts an external navigation', async () => {
-    vi.mocked(getAuthenticationMetaData).mockResolvedValueOnce({ name: 'oauth', type: 'OAUTH2' })
+    // the provider origin (baseUrl) is what the final sign-out URL is validated against (A-15)
+    vi.mocked(getAuthenticationMetaData).mockResolvedValueOnce({ name: 'oauth', type: 'OAUTH2', values: { baseUrl: 'https://idp.example' } })
     vi.mocked(resumeSession).mockResolvedValue({ values: { user: { name: 'Tess Table', username: 'tess.table' } } })
     vi.mocked(logout).mockResolvedValue({ status: 'LOGGED_OUT' })
     setSessionHint(true)

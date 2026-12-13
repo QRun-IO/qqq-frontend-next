@@ -141,9 +141,9 @@ function TableDeveloperView({ tableName }: { tableName: string }) {
             <MetaStat
               label="Capabilities"
               value={[
-                data.insertPermission ? 'Insert' : null,
-                data.editPermission ? 'Edit' : null,
-                data.deletePermission ? 'Delete' : null,
+                data.insertPermission === true ? 'Insert' : null,
+                data.editPermission === true ? 'Edit' : null,
+                data.deletePermission === true ? 'Delete' : null,
               ]
                 .filter(Boolean)
                 .join(', ') || 'Read-only'}

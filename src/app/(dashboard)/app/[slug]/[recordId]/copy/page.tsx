@@ -140,7 +140,7 @@ function CopyPageContent({ slug, recordId }: { slug: string; recordId: string })
     )
   }
 
-  if (!tableMetaData.readPermission) {
+  if (!canReadRecords(tableMetaData)) {
     return <div role="alert" data-qqq-id="permission-denied" className="py-12 text-center text-destructive">You do not have permission to read the source {tableMetaData.label} record.</div>
   }
 

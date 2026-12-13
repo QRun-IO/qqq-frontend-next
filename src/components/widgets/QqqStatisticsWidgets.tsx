@@ -24,6 +24,7 @@ import Link from 'next/link'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 
 import { cn } from '@/lib/utils/cn'
+import { toSafeUrl } from '@/lib/utils/safe-url'
 import type { WidgetComponentProps } from './widget-types'
 import { asList, isPlainObject, payloadProblem } from './widget-types'
 import { WidgetEmpty, WidgetPayloadNotice } from './WidgetNotice'
@@ -60,20 +61,25 @@ function formatCount(count: string | number | undefined, isCurrency?: boolean): 
 }
 
 /**
- * Link that navigates in-app for `/` paths and opens other URLs in a new tab.
+ * Link that navigates in-app for same-origin paths and opens other http(s) URLs in a new tab.
+ * The href comes from widget data, so it is validated by {@link toSafeUrl} and only the
+ * canonical url is rendered; a refused url (`javascript:`, `//host`, control characters,
+ * credentials...) renders its content as plain text.
  *
  * @param props - Link properties.
  * @param props.href - Target.
  * @param props.children - Link content.
  * @param props.className - Classes.
  * @param props.qqqId - `data-qqq-id`.
- * @returns The link.
+ * @returns The link, or the content in a span when the url is refused.
  */
 export function WidgetLink({ href, children, className, qqqId }: { href: string; children: React.ReactNode; className?: string; qqqId?: string }) {
-  if (href.startsWith('/')) {
-    return <Link href={href} prefetch={false} className={cn(TOUCH_LINK, 'underline-offset-2 hover:underline', className)} data-qqq-id={qqqId}>{children}</Link>
+  const safe = toSafeUrl(href)
+  if (safe === null) return <span className={className} data-qqq-id={qqqId}>{children}</span>
+  if (safe.kind === 'internal') {
+    return <Link href={safe.href} prefetch={false} className={cn(TOUCH_LINK, 'underline-offset-2 hover:underline', className)} data-qqq-id={qqqId}>{children}</Link>
   }
-  return <a href={href} target="_blank" rel="noopener noreferrer" className={cn(TOUCH_LINK, 'underline-offset-2 hover:underline', className)} data-qqq-id={qqqId}>{children}</a>
+  return <a href={safe.href} target="_blank" rel="noopener noreferrer" className={cn(TOUCH_LINK, 'underline-offset-2 hover:underline', className)} data-qqq-id={qqqId}>{children}</a>
 }
 
 /**

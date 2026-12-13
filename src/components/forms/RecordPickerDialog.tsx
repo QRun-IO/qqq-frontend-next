@@ -34,6 +34,7 @@ import type { QFieldMetaData, QPossibleValue, QPossibleValuePicker } from '@/typ
 import type { PossibleValueContext } from '@/lib/hooks/use-possible-values'
 import { fetchPossibleValuesPage, fetchTablePossibleValues } from '@/lib/api/possible-values'
 import { useProcessMetaData, useTableMetaData } from '@/lib/hooks/use-metadata'
+import { canAccessProcess } from '@/lib/auth/permissions'
 import { cn } from '@/lib/utils/cn'
 import {
   type PickerFilterValue,
@@ -366,7 +367,7 @@ export function RecordPickerDialog({
       dataQqqId="record-picker-dialog"
       dataAttributes={{ 'data-multiple': multiple || undefined }}
       onClose={onClose}
-      headerActions={uploadProcess?.hasPermission && !uploading && (
+      headerActions={uploadProcess && canAccessProcess(uploadProcess) && !uploading && (
         <button type="button" onClick={() => setUploading(true)} className={buttonClass('secondary', 'sm')} data-qqq-id="record-picker-upload">
           <Upload className="h-4 w-4" aria-hidden="true" />
           <span className="hidden sm:inline">{uploadProcess.label || 'Upload new'}</span>

@@ -58,7 +58,7 @@ const field = (name: string, label: string, type = 'STRING', extra: object = {})
   ({ name, label, type, isRequired: false, isEditable: true, isHeavy: false, isHidden: false, adornments: [], ...extra })
 
 const CUSTOMER = {
-  name: 'customer', label: 'Customer', primaryKeyField: 'id', insertPermission: true,
+  name: 'customer', label: 'Customer', primaryKeyField: 'id', insertPermission: true, capabilities: ['TABLE_INSERT'],
   fields: { id: field('id', 'ID', 'INTEGER', { isEditable: false }), name: field('name', 'Name', 'STRING', { isRequired: true }), email: field('email', 'Email'), region: field('region', 'Region') },
   sections: [{ name: 'identity', label: 'Identity', tier: 'T1', fieldNames: ['id', 'name', 'email'] }],
   quickCreateSectionName: 'identity',
@@ -138,6 +138,15 @@ describe('RelatedRecordPickerDialog', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(mockInsert).toHaveBeenCalled())
     expect(hostSubmit).not.toHaveBeenCalled()
+  })
+
+  // A-14: quick-create is offered only when the target's insertPermission is exactly `true`
+  it.each([undefined, null, 'true', 1, {}])('SINGLE: hides quick-create when the target insertPermission is %j', async (flag) => {
+    const target = { ...CUSTOMER, insertPermission: flag } as unknown as QTableMetaData
+    vi.mocked(useTableMetaData).mockImplementation(((name: string | undefined) => ({ data: name === 'customer' ? target : name === 'sales_order_line' ? LINE : undefined })) as never)
+    render(<RelatedRecordPickerDialog tableName="sales_order" picker={SINGLE} onSelect={vi.fn()} onClose={vi.fn()} />)
+    await screen.findAllByRole('option')
+    expect(screen.queryByRole('button', { name: /New Customer/ })).toBeNull()
   })
 
   it('SINGLE: a quick-create error stays in the form', async () => {

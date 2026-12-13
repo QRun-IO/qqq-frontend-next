@@ -244,11 +244,11 @@ describe('QqqChartWidget', () => {
     expect(push).not.toHaveBeenCalled()
   })
 
-  it('classifies chart urls: in-app paths, allowed external schemes, and refused ones', () => {
+  it('classifies chart urls: in-app paths, http(s) URLs, and refused ones (A-5 / A-20)', () => {
     expect(chartUrlKind('/app/person')).toBe('internal')
     expect(chartUrlKind('https://example.com/a')).toBe('external')
-    expect(chartUrlKind('mailto:ops@example.com')).toBe('external')
-    for (const unsafe of ['javascript:alert(1)', ' JavaScript:alert(1)', 'data:text/html,x', 'vbscript:x', '//evil.example', '/\\evil.example', '\\\\evil.example', '']) {
+    // only http(s) leaves the app; control characters and credentials are refused before parsing
+    for (const unsafe of ['javascript:alert(1)', ' JavaScript:alert(1)', '\tjavascript:alert(1)', 'java\nscript:alert(1)', 'data:text/html,x', 'vbscript:x', 'mailto:ops@example.com', 'tel:+15555550100', 'https://user:pass@example.com/', '//evil.example', '/\\evil.example', '\\\\evil.example', '']) {
       expect(chartUrlKind(unsafe)).toBeNull()
     }
   })

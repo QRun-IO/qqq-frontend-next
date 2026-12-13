@@ -20,6 +20,7 @@
 
 import type { QAuthenticationMetaData } from '@/types'
 import { getErrorMessage, getErrorStatusCode } from '@/lib/utils/error-utils'
+import { parseSecureProviderUrl } from '@/lib/utils/safe-url'
 import apiClient from './client'
 
 /**
@@ -205,19 +206,47 @@ export interface LogoutResponse {
 }
 
 /**
- * Keeps an end-session URL only when it is an absolute `http:` or `https:` URL, so a
- * malformed response can never send the browser to a `javascript:` or relative target.
+ * Keeps an end-session URL only when it is an absolute `https:` URL (`http:` only on a
+ * loopback host) with no credentials, control characters or backslashes, so a malformed
+ * response can never send the browser to a `javascript:`, relative or credential-bearing
+ * target. The provider-origin check happens again just before navigation
+ * (`validateProviderLogoutUrl`).
  *
  * @param value - The `endSessionUrl` from the logout response.
- * @returns The URL, or undefined.
+ * @returns The canonical URL, or undefined.
  */
 export function safeEndSessionUrl(value: unknown): string | undefined {
-  if (typeof value !== 'string' || !value.trim()) return undefined
-  try {
-    const url = new URL(value.trim())
-    return url.protocol === 'https:' || url.protocol === 'http:' ? url.toString() : undefined
-  } catch {
-    return undefined
+  return parseSecureProviderUrl(value)?.href
+}
+
+/** The only `status` a successful `POST /logout` answer may carry. */
+const LOGGED_OUT = 'LOGGED_OUT'
+
+/**
+ * Reads a `POST /logout` answer (LogoutResponseV1). An empty body from an older backend
+ * (200/204 with no content, or `{}`) is a successful logout. A modern answer must be a JSON
+ * object whose `status` is exactly `LOGGED_OUT`; any other status, a missing status on a
+ * non-empty object, or a body that is not an object is a contradictory or malformed answer
+ * and is reported as a failed server logout, never assumed to be a success.
+ *
+ * @param body - The response body.
+ * @returns The parsed logout response.
+ */
+export function parseLogoutResponse(body: unknown): LogoutResponse {
+  const isEmpty = body === undefined || body === null || (typeof body === 'string' && body.trim() === '')
+  if (isEmpty) return { status: LOGGED_OUT }
+  if (typeof body !== 'object' || Array.isArray(body)) {
+    return { serverLogoutFailed: true, serverError: 'The server sent an unexpected sign-out response.' }
+  }
+  const parsed = body as Record<string, unknown>
+  if (Object.keys(parsed).length === 0) return { status: LOGGED_OUT }
+  if (parsed.status !== LOGGED_OUT) {
+    return { serverLogoutFailed: true, serverError: 'The server did not confirm the sign-out.' }
+  }
+  return {
+    status: LOGGED_OUT,
+    endSessionUrl: safeEndSessionUrl(parsed.endSessionUrl),
+    ...(parsed.nativeLogoutData !== undefined ? { nativeLogoutData: parsed.nativeLogoutData } : {}),
   }
 }
 
@@ -236,16 +265,10 @@ export function safeEndSessionUrl(value: unknown): string | undefined {
 export async function logout(): Promise<LogoutResponse> {
   let result: LogoutResponse
   try {
-    const body = await apiClient.post<unknown>('/logout')
-    const parsed = body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : {}
-    result = {
-      status: typeof parsed.status === 'string' ? parsed.status : 'LOGGED_OUT',
-      endSessionUrl: safeEndSessionUrl(parsed.endSessionUrl),
-      ...(parsed.nativeLogoutData !== undefined ? { nativeLogoutData: parsed.nativeLogoutData } : {}),
-    }
+    result = parseLogoutResponse(await apiClient.post<unknown>('/logout'))
   } catch (error) {
     result = getErrorStatusCode(error) === 401
-      ? { status: 'LOGGED_OUT' }
+      ? { status: LOGGED_OUT }
       : { serverLogoutFailed: true, serverError: getErrorMessage(error, 'The server did not respond.') }
   }
   clearAuthMetadataCache()

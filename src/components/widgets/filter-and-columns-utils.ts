@@ -24,6 +24,7 @@
 
 import type { QFieldMetaData, QFilterCriteria, QQueryFilter, QTableMetaData, QueryJoin } from '@/types'
 import type { ApiVersionRef } from '@/lib/api/api-versioned'
+import { canReadRecords } from '@/lib/auth/permissions'
 import {
   emptyFilter,
   hasFilterVariables,
@@ -333,7 +334,7 @@ export function previewJoins(table: QTableMetaData, columnNames: string[], filte
     const dot = name.indexOf('.')
     if (dot > 0) used.add(name.slice(0, dot))
   }
-  const active = (table.exposedJoins ?? []).filter((join) => join.joinTable?.name && join.joinTable.readPermission !== false && used.has(join.joinTable.name))
+  const active = (table.exposedJoins ?? []).filter((join) => join.joinTable?.name && canReadRecords(join.joinTable) && used.has(join.joinTable.name))
   if (active.length === 0) return { includeDistinct: false }
   return {
     joins: active.map((join): QueryJoin => ({

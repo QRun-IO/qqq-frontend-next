@@ -226,7 +226,7 @@ export function RecordDeveloperView() {
                 fieldLabel={table.fields[fieldName]?.label ?? fieldName}
                 data={associated}
                 scriptId={typeof scriptId === 'string' || typeof scriptId === 'number' ? scriptId : null}
-                canCreate={Boolean(table.editPermission)}
+                canCreate={table.editPermission === true}
                 canEdit={Boolean(instance?.processes?.storeScriptRevision)}
                 canTest={Boolean(instance?.processes?.testScript)}
                 logsViewAllHref={logsViewAllHref}

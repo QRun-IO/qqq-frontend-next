@@ -177,6 +177,82 @@ describe('Auth API', () => {
     expect(safeEndSessionUrl('https://idp.example/logout')).toBe('https://idp.example/logout')
   })
 
+  // A-15: only https (or http on a loopback host), never credentials or control characters
+  it('drops an end-session URL that is plain http off loopback, or carries credentials or control characters', async () => {
+    const { safeEndSessionUrl } = await import('./auth')
+    for (const bad of [
+      'http://idp.example/logout',
+      'https://user:pass@idp.example/logout',
+      'https://user@idp.example/logout',
+      '\thttps://idp.example/logout',
+      'https://idp.example/log\nout',
+      'https://idp.example\\@evil.example/',
+      '//idp.example/logout',
+    ]) {
+      expect(safeEndSessionUrl(bad), JSON.stringify(bad)).toBeUndefined()
+    }
+    expect(safeEndSessionUrl('http://localhost:8080/logout')).toBe('http://localhost:8080/logout')
+    expect(safeEndSessionUrl('http://127.0.0.1/logout')).toBe('http://127.0.0.1/logout')
+    expect(safeEndSessionUrl('http://[::1]:9000/logout')).toBe('http://[::1]:9000/logout')
+  })
+
+  // A-18: strict LogoutResponseV1 status validation
+  describe('parseLogoutResponse (LogoutResponseV1, A-18)', () => {
+    it('accepts the documented empty legacy answers (200/204 with no body, or {}) as logged out', async () => {
+      const { parseLogoutResponse } = await import('./auth')
+      for (const empty of [undefined, null, '', '   ', {}]) {
+        expect(parseLogoutResponse(empty), JSON.stringify(empty)).toEqual({ status: 'LOGGED_OUT' })
+      }
+    })
+
+    it('accepts a modern answer only when status is exactly LOGGED_OUT', async () => {
+      const { parseLogoutResponse } = await import('./auth')
+      expect(parseLogoutResponse({ status: 'LOGGED_OUT', endSessionUrl: 'https://idp.example/end', nativeLogoutData: { k: 1 } }))
+        .toEqual({ status: 'LOGGED_OUT', endSessionUrl: 'https://idp.example/end', nativeLogoutData: { k: 1 } })
+      expect(parseLogoutResponse({ status: 'LOGGED_OUT' })).toEqual({ status: 'LOGGED_OUT', endSessionUrl: undefined })
+    })
+
+    it.each([
+      ['an unexpected status', { status: 'FAILED' }],
+      ['a lower-case status', { status: 'logged_out' }],
+      ['a contradictory status with an end-session url', { status: 'STILL_LOGGED_IN', endSessionUrl: 'https://idp.example/end' }],
+      ['a non-string status', { status: true }],
+      ['a null status', { status: null }],
+      ['a missing status on a non-empty object', { endSessionUrl: 'https://idp.example/end' }],
+    ])('reports %s as a failed server logout', async (_label, body) => {
+      const { parseLogoutResponse } = await import('./auth')
+      const result = parseLogoutResponse(body)
+      expect(result.serverLogoutFailed).toBe(true)
+      expect(result.status).toBeUndefined()
+      expect(result.endSessionUrl).toBeUndefined()
+      expect(result.serverError).toBeTruthy()
+    })
+
+    it.each([
+      ['a JSON array', [{ status: 'LOGGED_OUT' }]],
+      ['a non-empty string', 'LOGGED_OUT'],
+      ['an HTML page', '<html>login</html>'],
+      ['a number', 204],
+      ['a boolean', true],
+    ])('reports a malformed body (%s) as a failed server logout', async (_label, body) => {
+      const { parseLogoutResponse } = await import('./auth')
+      const result = parseLogoutResponse(body)
+      expect(result.serverLogoutFailed).toBe(true)
+      expect(result.status).toBeUndefined()
+    })
+
+    it('surfaces a contradictory answer from logout() as a failed server logout, and still clears local state', async () => {
+      const { default: apiClient } = await import('./client')
+      vi.mocked(apiClient.post).mockResolvedValue({ status: 'ERROR', endSessionUrl: 'https://idp.example/end' })
+      localStorage.setItem('accessToken', 'test-token')
+      const { logout } = await import('./auth')
+      const result = await logout()
+      expect(result).toMatchObject({ serverLogoutFailed: true })
+      expect(result.endSessionUrl).toBeUndefined()
+      expect(localStorage.getItem('accessToken')).toBeNull()
+    })
+  })
+
   it('treats a 401 from logout as an already-expired session, not a failure', async () => {
     const { default: apiClient } = await import('./client')
     vi.mocked(apiClient.post).mockRejectedValue(httpError(401, 'Session is expired.'))

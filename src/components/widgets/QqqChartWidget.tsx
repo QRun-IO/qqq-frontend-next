@@ -51,6 +51,7 @@ import {
 
 import type { QWidgetMetaData } from '@/types'
 import { cn } from '@/lib/utils/cn'
+import { navigateToSafeUrl, toSafeUrl } from '@/lib/utils/safe-url'
 import { SafeHtml } from './SafeHtml'
 import { WidgetEmpty, WidgetPayloadNotice } from './WidgetNotice'
 import { asList, isPlainObject, payloadProblem } from './widget-types'
@@ -250,53 +251,36 @@ function useContainerWidth(): [(element: HTMLDivElement | null) => void, number,
   return [setElement, width, element]
 }
 
-/** URL schemes a chart link may leave the app with. */
-const CHART_EXTERNAL_SCHEMES = new Set(['http:', 'https:', 'mailto:', 'tel:'])
-
 /**
- * Classifies a chart url from widget data. Widget data can carry values users entered, so a
- * url is followed only when it is an in-app path or an absolute http(s), mailto or tel URL:
- * `javascript:`, `data:` and other schemes, and protocol-relative `//host` paths, are never
- * navigated to.
+ * Classifies a chart url from widget data (see {@link toSafeUrl}). Widget data can carry values
+ * users entered, so a url is followed only when it is an in-app path or an absolute http(s)
+ * URL without credentials: control characters, backslashes, protocol-relative `//host` paths
+ * and every other scheme (`javascript:`, `data:`, `mailto:`…) are never navigated to.
  *
  * @param url - The url from the chart payload.
  * @returns `internal` for an in-app path, `external` for an allowed absolute URL, or null.
  */
 export function chartUrlKind(url: string): 'internal' | 'external' | null {
-  const value = url.trim()
-  if (!value) return null
-  if (/^[a-z][a-z0-9+.-]*:/i.test(value)) {
-    try {
-      return CHART_EXTERNAL_SCHEMES.has(new URL(value).protocol) ? 'external' : null
-    } catch {
-      return null
-    }
-  }
-  // a protocol-relative path (also written with a backslash) leaves the app's origin
-  if (value.startsWith('//') || value.startsWith('/\\') || value.startsWith('\\')) return null
-  return 'internal'
+  return toSafeUrl(url)?.kind ?? null
 }
 
 /**
- * Returns a navigation function for chart urls: internal paths use the Next
- * router; allowed absolute URLs leave the app; anything else is ignored.
+ * Returns a navigation function for chart urls: validated internal paths use the Next
+ * router; validated absolute URLs leave the app; anything else is ignored. Only the
+ * canonical url from {@link toSafeUrl} is ever navigated to.
  *
  * @returns The navigate function.
  */
 function useChartNavigation(): (url: string) => void {
   const router = useRouter()
   return useCallback((url: string) => {
-    const kind = chartUrlKind(url)
-    if (kind === 'external') {
-      window.location.assign(url.trim())
-    } else if (kind === 'internal') {
-      router.push(url)
-    }
+    navigateToSafeUrl(url, (href) => router.push(href))
   }, [router])
 }
 
 /**
- * A link to a chart url (internal via next/link, external via an anchor).
+ * A link to a chart url (internal via next/link, external via an anchor), rendered only
+ * with the validated canonical url; a refused url renders its content as plain text.
  *
  * @param props - Component properties.
  * @param props.href - Destination.
@@ -305,12 +289,12 @@ function useChartNavigation(): (url: string) => void {
  * @returns The link element.
  */
 function ChartLink({ href, children, qqqId }: { href: string; children: React.ReactNode; qqqId?: string }) {
-  const kind = chartUrlKind(href)
-  if (kind === null) return <span data-qqq-id={qqqId}>{children}</span>
-  if (kind === 'external') {
-    return <a href={href} className="hover:underline" data-qqq-id={qqqId}>{children}</a>
+  const safe = toSafeUrl(href)
+  if (safe === null) return <span data-qqq-id={qqqId}>{children}</span>
+  if (safe.kind === 'external') {
+    return <a href={safe.href} className="hover:underline" data-qqq-id={qqqId}>{children}</a>
   }
-  return <Link href={href} prefetch={false} className="hover:underline" data-qqq-id={qqqId}>{children}</Link>
+  return <Link href={safe.href} prefetch={false} className="hover:underline" data-qqq-id={qqqId}>{children}</Link>
 }
 
 /**

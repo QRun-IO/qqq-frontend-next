@@ -16,7 +16,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { QAuthenticationMetaData } from '@/types'
-import { buildAuthorizationUrl, buildEndSessionUrl, generateCodeChallenge, generateCodeVerifier, identityFromIdToken, redirectUri } from './oidc'
+import { buildAuthorizationUrl, buildEndSessionUrl, generateCodeChallenge, generateCodeVerifier, identityFromIdToken, redirectUri, safeProviderLogoutUrl, validateProviderLogoutUrl } from './oidc'
 
 const oauth2: QAuthenticationMetaData = { name: 'OAuth2', type: 'OAUTH2', values: { baseUrl: 'https://idp.example/realm', clientId: 'qqq', scopes: 'openid profile email' } }
 const auth0: QAuthenticationMetaData = { name: 'auth0', type: 'AUTH_0', values: { baseUrl: 'https://tenant.auth0.example/', clientId: 'spa', audience: 'https://api.example' } }
@@ -94,5 +94,88 @@ describe('oidc helpers (QRun-IO/qqq#670)', () => {
     expect(identityFromIdToken(`h.${payload}.s`)).toEqual({ name: 'Dana', email: 'dana@example.com' })
     expect(identityFromIdToken('garbage')).toBeNull()
     expect(identityFromIdToken(undefined)).toBeNull()
+  })
+})
+
+describe('identity provider sign-out URL validation (A-15)', () => {
+  it('keeps only an https URL (http on loopback) without credentials on an allowed origin', () => {
+    const allowed = ['https://idp.example']
+    expect(safeProviderLogoutUrl('https://idp.example/realm/logout?x=1', allowed)).toBe('https://idp.example/realm/logout?x=1')
+    expect(safeProviderLogoutUrl('http://localhost:8080/logout', ['http://localhost:8080'])).toBe('http://localhost:8080/logout')
+    expect(safeProviderLogoutUrl('http://127.0.0.1/logout', ['http://127.0.0.1'])).toBe('http://127.0.0.1/logout')
+    expect(safeProviderLogoutUrl('http://[::1]:9000/logout', ['http://[::1]:9000'])).toBe('http://[::1]:9000/logout')
+    for (const bad of [
+      'http://idp.example/logout',
+      'https://user:pass@idp.example/logout',
+      'https://user@idp.example/logout',
+      'https://idp.example@evil.example/logout',
+      '\thttps://idp.example/logout',
+      'https://idp.example/log\rout',
+      'https://idp.example\\@evil.example/',
+      'https://evil.example/logout',
+      'https://idp.example.evil.example/logout',
+      'https://idp.example:8443/logout',
+      '//idp.example/logout',
+      '/logout',
+      'javascript:alert(1)',
+      undefined,
+      42,
+    ]) {
+      expect(safeProviderLogoutUrl(bad, allowed), JSON.stringify(bad)).toBeNull()
+    }
+  })
+
+  it('fails closed when no expected provider origin is known', () => {
+    expect(safeProviderLogoutUrl('https://idp.example/logout', [])).toBeNull()
+  })
+
+  it('accepts a backend end-session URL on the configured provider origin without discovery', async () => {
+    const fetchMock = mockDiscovery()
+    const meta: QAuthenticationMetaData = { ...oauth2, values: { ...oauth2.values, baseUrl: 'https://idp.example/realm-a15-direct' } }
+    expect(await validateProviderLogoutUrl(meta, 'https://idp.example/realm-a15-direct/logout?id_token_hint=t'))
+      .toBe('https://idp.example/realm-a15-direct/logout?id_token_hint=t')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('accepts a URL on the discovered end_session_endpoint origin for OAUTH2', async () => {
+    mockDiscovery({ end_session_endpoint: 'https://sso.example/realm/logout' })
+    const meta: QAuthenticationMetaData = { ...oauth2, values: { ...oauth2.values, baseUrl: 'https://idp.example/realm-a15-discovered' } }
+    expect(await validateProviderLogoutUrl(meta, 'https://sso.example/realm/logout?client_id=qqq'))
+      .toBe('https://sso.example/realm/logout?client_id=qqq')
+    expect(await validateProviderLogoutUrl(meta, 'https://evil.example/logout')).toBeNull()
+  })
+
+  it('refuses an off-origin, insecure or credential-bearing URL from the backend or discovery fallback', async () => {
+    mockDiscovery()
+    const meta: QAuthenticationMetaData = { ...oauth2, values: { ...oauth2.values, baseUrl: 'https://idp.example/realm-a15-refuse' } }
+    for (const bad of [
+      'https://evil.example/logout',
+      'http://idp.example/realm/logout',
+      'https://user:pass@idp.example/realm/logout',
+      '\thttps://idp.example/realm/logout',
+      'javascript:alert(1)',
+    ]) {
+      expect(await validateProviderLogoutUrl(meta, bad), bad).toBeNull()
+    }
+  })
+
+  it('trusts only the configured origin when discovery fails', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('down', { status: 503 })))
+    const meta: QAuthenticationMetaData = { ...oauth2, values: { ...oauth2.values, baseUrl: 'https://idp.example/realm-a15-down' } }
+    expect(await validateProviderLogoutUrl(meta, 'https://sso.example/realm/logout')).toBeNull()
+    expect(await validateProviderLogoutUrl(meta, 'https://idp.example/realm-a15-down/logout')).toBe('https://idp.example/realm-a15-down/logout')
+  })
+
+  it('constrains AUTH_0 to the configured tenant origin and never runs discovery', async () => {
+    const fetchMock = mockDiscovery()
+    expect(await validateProviderLogoutUrl(auth0, 'https://tenant.auth0.example/v2/logout?client_id=spa'))
+      .toBe('https://tenant.auth0.example/v2/logout?client_id=spa')
+    expect(await validateProviderLogoutUrl(auth0, 'https://evil.example/v2/logout')).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('refuses every URL when no provider base URL is configured', async () => {
+    const meta: QAuthenticationMetaData = { name: 'OAuth2', type: 'OAUTH2', values: { clientId: 'qqq' } }
+    expect(await validateProviderLogoutUrl(meta, 'https://idp.example/logout')).toBeNull()
   })
 })

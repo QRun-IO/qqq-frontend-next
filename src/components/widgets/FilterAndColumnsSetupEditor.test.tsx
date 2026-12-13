@@ -60,7 +60,7 @@ const table = {
   },
 } as unknown as QTableMetaData
 const audit = { ...table, name: 'audit', label: 'Audit', fields: { id: table.fields.id, action: { ...table.fields.firstName, name: 'action', label: 'Action' } } } as QTableMetaData
-const joinedPerson = { ...table, name: 'joinedPerson', exposedJoins: [{ label: 'Team', isMany: false, joinPath: [], joinTable: { name: 'team', label: 'Team', fields: { name: { name: 'name', label: 'Name', type: 'STRING' } } } }] } as unknown as QTableMetaData
+const joinedPerson = { ...table, name: 'joinedPerson', exposedJoins: [{ label: 'Team', isMany: false, joinPath: [], joinTable: { name: 'team', label: 'Team', readPermission: true, fields: { name: { name: 'name', label: 'Name', type: 'STRING' } } } }] } as unknown as QTableMetaData
 const meta = { name: 'reportSetupWidget', label: 'Filters and Columns' } as QWidgetMetaData
 
 /** Form harness applies only the values passed by the widget's OK action. */

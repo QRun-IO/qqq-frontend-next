@@ -96,7 +96,7 @@ export function buildActionEntries({ tableMetaData, allProcesses, processes, sel
     if (!name) continue
     const process = allProcesses[name]
     if (!process || process.hasPermission !== true) continue
-    if (capabilities === undefined && (!hasCapability(tableMetaData, action.capability) || !tableMetaData[action.permission])) continue
+    if (capabilities === undefined && (!hasCapability(tableMetaData, action.capability) || tableMetaData[action.permission] !== true)) continue
     bulk.push({
       key: action.suffix,
       label: action.label,

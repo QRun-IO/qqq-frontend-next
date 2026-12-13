@@ -39,6 +39,7 @@ import { Download } from 'lucide-react'
 
 import type { FieldAdornment, QFieldMetaData, QRecord, QTableMetaData } from '@/types'
 import { useMetaData } from '@/lib/hooks/use-metadata'
+import { canReadRecords } from '@/lib/auth/permissions'
 import { useContainerWidth } from '@/lib/hooks/use-container-width'
 import { cn } from '@/lib/utils/cn'
 import { columnKind, pickCompactColumns } from '@/lib/utils/compact-columns'
@@ -285,7 +286,7 @@ export function ChildRecordExportButton({ widgetMetaData, data, compact = false 
   const table = data?.childFrontendTableMetaData ?? data?.childTableMetaData
   const records = data?.queryOutput == null ? [] : isPlainObject(data.queryOutput) ? asList<QRecord>(data.queryOutput.records) : undefined
   if (!table || !isPlainObject(table) || typeof table.name !== 'string' || records === undefined) return null
-  const columns = listColumns(table, data, (name) => Boolean(instance?.tables?.[name]) && instance?.tables?.[name]?.readPermission !== false)
+  const columns = listColumns(table, data, (name) => canReadRecords(instance?.tables?.[name]))
   const label = typeof data.label === 'string' && data.label ? data.label : widgetMetaData.label
   const title = childExportTitle(records.length, data.totalRows, Boolean(data.viewAllLink))
   return <button
@@ -396,7 +397,7 @@ export function ChildRecordListWidget({ widgetMetaData, data, recordContext, for
   const allColumns = useMemo(() => {
     if (!valid || !table) return []
     const tables = instance?.tables
-    return listColumns(table, data, (name) => Boolean(tables?.[name]) && tables?.[name]?.readPermission !== false)
+    return listColumns(table, data, (name) => canReadRecords(tables?.[name]))
   }, [valid, table, data, instance?.tables])
   const candidateColumns = useMemo(() => shownColumns(allColumns, data), [allColumns, data])
   const [measureRef, availableWidth] = useContainerWidth()

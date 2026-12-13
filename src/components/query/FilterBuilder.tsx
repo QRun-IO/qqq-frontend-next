@@ -63,6 +63,7 @@ import { fetchTablePossibleValues } from '@/lib/api/possible-values'
 import { useAsyncCombobox } from '@/lib/hooks/use-async-combobox'
 import { useFilterSettings } from '@/lib/context/filter-settings-context'
 import { queryKeys } from '@/lib/query-client'
+import { canReadRecords } from '@/lib/auth/permissions'
 
 import { DateModeInputs, IncludeTimeToggle, UseDatePickerButton, isDateField, useDateRow } from './DateCriterionControls'
 import { EvaluatedExpression } from './EvaluatedExpression'
@@ -137,7 +138,7 @@ export function buildFilterFields(tableMetaData: QTableMetaData): FilterField[] 
   }))
   for (const join of tableMetaData.exposedJoins ?? []) {
     const joinTable = join.joinTable
-    if (!joinTable?.fields || joinTable.readPermission === false) continue
+    if (!joinTable?.fields || !canReadRecords(joinTable)) continue
     const joinLabel = join.label || joinTable.label
     for (const { field: f, isVirtual } of filterableFieldsOf(joinTable)) {
       fields.push({
