@@ -22,6 +22,8 @@
 import React from 'react'
 import { ExternalLink, ChevronRight } from 'lucide-react'
 
+import { toSafeUrl } from '@/lib/utils/safe-url'
+
 /** A single navigable link entry within a QuickLinks widget. */
 export interface QuickLink {
   /** Visible link text. */
@@ -55,8 +57,10 @@ interface QuickLinksWidgetProps {
 /**
  * Renders a divided list of navigable quick-access links.
  *
- * Dispatched by `WidgetRenderer` for `'quickLinks'`-type widgets.  Automatically
- * detects external links (absolute URLs or `link.isExternal === true`) and opens
+ * Dispatched by `WidgetRenderer` for `'quickLinks'`-type widgets.  Every url is
+ * validated with `toSafeUrl` (same-origin paths or absolute http(s) URLs only); a
+ * refused url renders its label as plain text, never as a link.  Automatically
+ * detects external links (other-origin URLs or `link.isExternal === true`) and opens
  * them in a new tab with `rel="noopener noreferrer"`.  Internal links use a
  * `ChevronRight` icon; external links use an `ExternalLink` icon.  Shows an
  * empty-state message when `links` is empty or absent.
@@ -86,16 +90,36 @@ export function QuickLinksWidget({ data, widgetName }: QuickLinksWidgetProps) {
       aria-label="Quick links"
     >
       {links.map((link, idx) => {
-        const isExternal = link.isExternal ?? link.url.startsWith('http')
+        // the url comes from widget data: only the validated canonical url becomes a link
+        const safe = toSafeUrl(link.url)
+        if (safe === null) {
+          return (
+            <li key={idx}>
+              <span
+                className="flex items-center gap-3 px-2 py-2.5 text-sm text-muted-foreground"
+                data-qqq-id={`quick-link-${widgetName}-${idx}`}
+                data-qqq-link-refused="true"
+              >
+                <span className="flex-1">
+                  <span className="font-medium">{link.label}</span>
+                  {link.description && (
+                    <span className="block text-xs">{link.description}</span>
+                  )}
+                </span>
+              </span>
+            </li>
+          )
+        }
+        const isExternal = link.isExternal ?? safe.kind === 'external'
         return (
           <li key={idx}>
             <a
-              href={link.url}
+              href={safe.href}
               target={isExternal ? '_blank' : undefined}
               rel={isExternal ? 'noopener noreferrer' : undefined}
               className="group flex items-center gap-3 rounded px-2 py-2.5 text-sm text-foreground transition-colors hover:bg-accent hover:text-primary focus:outline-none focus:ring-2 focus:ring-ring"
               data-qqq-id={`quick-link-${widgetName}-${idx}`}
-              aria-label={link.isExternal ? `${link.label} (opens in new tab)` : link.label}
+              aria-label={isExternal ? `${link.label} (opens in new tab)` : link.label}
             >
               <span className="flex-1">
                 <span className="font-medium">{link.label}</span>

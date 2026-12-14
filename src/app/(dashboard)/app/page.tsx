@@ -41,7 +41,7 @@ import { loadMetaData } from '@/lib/api/metadata'
 import { queryKeys } from '@/lib/query-client'
 import { useQContext } from '@/lib/context/q-context'
 import { useAuth } from '@/lib/auth/use-auth'
-import { canInsertRecords, canRunProcess } from '@/lib/auth/permissions'
+import { canInsertRecords, canRunProcess, canViewWidget } from '@/lib/auth/permissions'
 import { useAppTreeRoutes } from '@/lib/hooks/use-routes'
 import type { SidebarRoute } from '@/lib/hooks/use-routes'
 import { getRecentRecords } from '@/lib/utils/recent-records'
@@ -130,7 +130,7 @@ export default function DashboardPage() {
   const processTargets = navTargets.filter((target) => target.nodeType === 'PROCESS')
   const appTargets = navTargets.filter((target) => target.nodeType === 'APP')
   const widgetNames = new Set(appTargets.flatMap((target) => (metaData?.apps?.[target.key]?.widgets ?? [])
-    .filter((widgetName) => metaData?.widgets?.[widgetName]?.hasPermission)))
+    .filter((widgetName) => canViewWidget(metaData?.widgets?.[widgetName]))))
 
   // Tables in navigation the user may insert into (permission and TABLE_INSERT capability)
   const creatableTables = tableTargets

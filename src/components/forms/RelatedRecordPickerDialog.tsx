@@ -40,6 +40,7 @@ import { Check, ExternalLink, Filter, Loader2, Plus, Search } from 'lucide-react
 import type { QFieldMetaData, QQueryFilter, QRecord, QRelatedRecordPicker, QTableMetaData } from '@/types'
 import { addRelatedPicker, prepareRelatedPicker, queryRelatedPicker, removeRelatedPicker } from '@/lib/api/related-record-picker'
 import { insertRecord } from '@/lib/api/tables'
+import { canInsertRecords } from '@/lib/auth/permissions'
 import { useMetaData, useTableMetaData } from '@/lib/hooks/use-metadata'
 import { useSavedViews } from '@/lib/hooks/use-saved-views'
 import { useQContext } from '@/lib/context/q-context'
@@ -331,7 +332,7 @@ export function RelatedRecordPickerDialog({ tableName, picker, primaryKey, formV
           setStep('browse')
         }
       }}
-      headerActions={step === 'browse' && picker.canCreateTarget && target?.insertPermission !== false && (
+      headerActions={step === 'browse' && picker.canCreateTarget && canInsertRecords(target) && (
         <button type="button" onClick={() => setStep('create')} className={buttonClass('secondary', 'sm')} aria-label={`New ${target?.label ?? ''}`} data-qqq-id="related-picker-new">
           <Plus className="h-4 w-4" aria-hidden="true" />
           <span className="hidden sm:inline" aria-hidden="true">{`New ${target?.label ?? ''}`}</span>

@@ -19,7 +19,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { QWidgetMetaData } from '@/types'
-import { needsRotatedLabels, normalizeQqqChart, QqqChartWidget, resolveChartColor, THEME_CHART_COLORS } from './QqqChartWidget'
+import { chartUrlKind, needsRotatedLabels, normalizeQqqChart, QqqChartWidget, resolveChartColor, THEME_CHART_COLORS } from './QqqChartWidget'
 import type { QqqChartVariant } from './QqqChartWidget'
 import type { QqqChartPayload } from './widget-types'
 
@@ -233,6 +233,24 @@ describe('QqqChartWidget', () => {
     expect(push).not.toHaveBeenCalled()
     fireEvent.click(bars[0])
     expect(push).toHaveBeenCalledWith('/app/person')
+  })
+
+  it('never follows a javascript:, data: or protocol-relative chart url', () => {
+    const { container } = draw('bar', {
+      chartData: { labels: ['Script', 'Data', 'Relative'], datasets: [{ label: 'S', data: [3, 4, 5], urls: ['javascript:alert(1)', 'data:text/html,x', '//evil.example/x'] }] },
+    }, 'unsafe')
+    // refused urls are ignored: neither the router nor a page navigation (chartUrlKind below)
+    for (const bar of container.querySelectorAll('.recharts-bar-rectangle path')) fireEvent.click(bar)
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it('classifies chart urls: in-app paths, http(s) URLs, and refused ones (A-5 / A-20)', () => {
+    expect(chartUrlKind('/app/person')).toBe('internal')
+    expect(chartUrlKind('https://example.com/a')).toBe('external')
+    // only http(s) leaves the app; control characters and credentials are refused before parsing
+    for (const unsafe of ['javascript:alert(1)', ' JavaScript:alert(1)', '\tjavascript:alert(1)', 'java\nscript:alert(1)', 'data:text/html,x', 'vbscript:x', 'mailto:ops@example.com', 'tel:+15555550100', 'https://user:pass@example.com/', '//evil.example', '/\\evil.example', '\\\\evil.example', '']) {
+      expect(chartUrlKind(unsafe)).toBeNull()
+    }
   })
 
   it('navigates from a line point and a pie slice url', () => {

@@ -22,6 +22,7 @@
  */
 
 import type { QFieldMetaData, QProcessMetaData, QRecord, QTableMetaData } from '@/types'
+import { canReadRecords } from '@/lib/auth/permissions'
 
 /** How a request authenticates. */
 export type ApiAuth = 'session' | 'bearer' | 'apiKey'
@@ -109,18 +110,18 @@ export function v1Operations({ baseUrl, table, record, processes }: {
   const writeValues = exampleWriteValues(table, record)
   const operations: ApiOperation[] = []
 
-  if (table.readPermission) {
+  if (canReadRecords(table)) {
     if (hasCapability(table, 'TABLE_GET')) operations.push({ id: 'get', label: 'Get this record', method: 'GET', url: recordPath, description: 'The record with its values and display values.' })
     if (hasCapability(table, 'TABLE_QUERY')) operations.push({ id: 'query', label: 'Query by primary key', method: 'POST', url: `${tablePath}/query`, body: { kind: 'json', value: { ...pkFilter, filter: { ...pkFilter.filter, limit: 10 } } }, description: 'Any QQueryFilter: criteria, orderBys, skip and limit.' })
     if (hasCapability(table, 'TABLE_COUNT')) operations.push({ id: 'count', label: 'Count matching records', method: 'POST', url: `${tablePath}/count`, body: { kind: 'json', value: pkFilter } })
   }
-  if (table.insertPermission && hasCapability(table, 'TABLE_INSERT')) {
+  if (table.insertPermission === true && hasCapability(table, 'TABLE_INSERT')) {
     operations.push({ id: 'insert', label: 'Insert a copy', method: 'POST', url: tablePath, body: { kind: 'json', value: writeValues }, description: 'A new record with this record\'s editable values.' })
   }
-  if (table.editPermission && hasCapability(table, 'TABLE_UPDATE')) {
+  if (table.editPermission === true && hasCapability(table, 'TABLE_UPDATE')) {
     operations.push({ id: 'update', label: 'Update this record', method: 'PATCH', url: recordPath, body: { kind: 'json', value: writeValues }, description: 'Send only the fields to change; null clears a field.' })
   }
-  if (table.deletePermission && hasCapability(table, 'TABLE_DELETE')) {
+  if (table.deletePermission === true && hasCapability(table, 'TABLE_DELETE')) {
     operations.push({ id: 'delete', label: 'Delete this record', method: 'DELETE', url: recordPath })
   }
   for (const process of processes) {
@@ -242,11 +243,11 @@ export function specOperations({ spec, origin, table, record }: {
  */
 function permitted(table: QTableMetaData, method: ApiMethod): boolean {
   switch (method) {
-    case 'GET': return table.readPermission
-    case 'POST': return table.insertPermission
+    case 'GET': return table.readPermission === true
+    case 'POST': return table.insertPermission === true
     case 'PUT':
-    case 'PATCH': return table.editPermission
-    case 'DELETE': return table.deletePermission
+    case 'PATCH': return table.editPermission === true
+    case 'DELETE': return table.deletePermission === true
   }
 }
 

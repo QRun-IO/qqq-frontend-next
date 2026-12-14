@@ -107,7 +107,7 @@ function RecordViewSectionInner({
       : declaredWidgetMeta
     const binding = associationWidgetBinding(widgetMeta)
     if (binding && renderAssociation) {
-      if (widgetMeta?.hasPermission === false) return null
+      if (widgetMeta?.hasPermission !== true) return null
       if ('error' in binding) return <p role="alert">{binding.error}</p>
       if (collapsible) return (
         <section className={cn('space-y-4', className)} data-qqq-id={`section-widget-${section.widgetName}`}>

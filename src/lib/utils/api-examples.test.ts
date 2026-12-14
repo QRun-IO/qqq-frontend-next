@@ -130,3 +130,11 @@ describe('buildSnippet', () => {
     expect(buildSnippet({ ...update, method: 'DELETE', body: undefined }, 'apiKey', 'java')).toContain('BodyPublishers.noBody()')
   })
 })
+
+// A-14: only a literal `true` permission flag offers an operation
+describe('v1Operations / specOperations fail closed (A-14)', () => {
+  it.each([undefined, null, 'true', 1, {}])('offers no table operation when every permission flag is %j', (flag) => {
+    const malformed = { ...table, readPermission: flag, insertPermission: flag, editPermission: flag, deletePermission: flag } as unknown as QTableMetaData
+    expect(v1Operations({ baseUrl: 'https://x/qqq/v1', table: malformed, record, processes: [] })).toEqual([])
+  })
+})

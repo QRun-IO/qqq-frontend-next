@@ -32,7 +32,7 @@ import { APP_SCREEN_HELP_ROLES } from '@/lib/utils/help-utils'
 import { countRecords } from '@/lib/api/tables'
 import { queryKeys } from '@/lib/query-client'
 import { isHiddenNode } from '@/lib/hooks/use-routes'
-import { canAccessProcess, canReadRecords, canRunReport } from '@/lib/auth/permissions'
+import { canAccessProcess, canReadRecords, canRunReport, hasCapability } from '@/lib/auth/permissions'
 import { sanitizeQqqId } from '@/lib/utils/qqq-id'
 import { cn } from '@/lib/utils/cn'
 import { cssMaxWidth } from '@/lib/utils/responsive-grid'
@@ -119,7 +119,7 @@ function resolveEntries(names: string[] | undefined, type: QAppTreeNode['type'],
  */
 function TableCount({ tableName, instance }: { tableName: string; instance: QInstance }) {
   const table = instance.tables?.[tableName]
-  const countable = Boolean(table?.readPermission && table.capabilities?.includes('TABLE_COUNT')) && !authorizationFilteredPagination(table)
+  const countable = canReadRecords(table) && hasCapability(table, 'TABLE_COUNT') && !authorizationFilteredPagination(table)
   const { data, isError, isPending } = useQuery({
     queryKey: queryKeys.tableCount(tableName, '{}'),
     queryFn: () => countRecords(tableName, { filter: {} }),

@@ -186,7 +186,7 @@ function ReportProcessRun({ reportName, processName, processMetaData, values, on
  */
 export function ReportRun({ reportName, reportMetaData }: ReportRunProps) {
   const processName = reportMetaData.processName || undefined
-  const permitted = reportMetaData.hasPermission !== false
+  const permitted = reportMetaData.hasPermission === true
   const { data: processMetaData, isError: processError } = useProcessMetaData(permitted ? processName : undefined)
   const formatOnScreen = processDeclaresReportFormat(processMetaData)
   const formatsQuery = useQuery({

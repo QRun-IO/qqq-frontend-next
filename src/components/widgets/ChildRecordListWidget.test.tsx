@@ -291,7 +291,7 @@ describe('ChildRecordListWidget Material parity (WID-072)', () => {
   })
 
   it('exports the shown rows with every column from the Export button', async () => {
-    instance.value = { tables: { accExtraTag: { name: 'accExtraTag', label: 'Extra Tag' } }, widgets: {} }
+    instance.value = { tables: { accExtraTag: { name: 'accExtraTag', label: 'Extra Tag', readPermission: true } }, widgets: {} }
     const meta: QWidgetMetaData = { name: 'accExtraChildren', label: 'Owned Extra Children', type: 'childRecordList', hasPermission: true, showExportButton: true }
     render(<ChildRecordListWidget widgetMetaData={meta} data={typedPayload} />)
     const button = screen.getByRole('button', { name: 'Export these 2 records. Click View All to export all records.' })

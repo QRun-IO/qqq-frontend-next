@@ -202,7 +202,7 @@ export function resolveRecordMenu(items: QTableMenuItem[] | undefined, context: 
         case 'RUN_PROCESS': {
           const name = valueString(item, 'processName')
           const process = name ? (context.allProcesses?.[name] ?? context.processes.find((candidate) => candidate.name === name)) : undefined
-          if (process && process.hasPermission !== false) out.push(processEntry(process, key, label, iconName))
+          if (process?.hasPermission === true) out.push(processEntry(process, key, label, iconName))
           return
         }
         case 'DOWNLOAD_FILE': {

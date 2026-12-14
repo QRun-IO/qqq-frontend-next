@@ -45,6 +45,7 @@ import { encodePivot, type PivotLayout } from '@/lib/utils/data-analysis-pivot'
 import { queryRecords, type TableVariant } from '@/lib/api/tables'
 import { useRecordQuery, hasCapability } from '@/lib/hooks/use-record-query'
 import { useSavedViews, useSavedView } from '@/lib/hooks/use-saved-views'
+import { canReadRecords } from '@/lib/auth/permissions'
 import { emptyFilter, isCriterionComplete, MISSING_FILTER_VARIABLE_MESSAGE, normalizeFilter, prepFilterForBackend, resolveField } from '@/lib/utils/filter-utils'
 import { withTrailingSlash } from '@/lib/utils/material-links'
 import { countFilterConditions } from '@/lib/utils/date-range-utils'
@@ -168,7 +169,7 @@ export function RecordQuery({ tableName, tableMetaData: sourceTableMetaData, all
     allTables,
     initialPageSize: preferences.tableDefaultPageSize,
     tableVariant,
-    paused: viewLoading || !tableMetaData.readPermission,
+    paused: viewLoading || !canReadRecords(tableMetaData),
   })
   const { applyView } = rq
 
@@ -393,7 +394,7 @@ export function RecordQuery({ tableName, tableMetaData: sourceTableMetaData, all
   const [storageReady, setStorageReady] = useState(false)
   // Column statistics need the table's QUERY_STATS capability and the columnStats process
   const statsProcess = allProcesses[COLUMN_STATS_PROCESS]
-  const canShowStats = hasCapability(tableMetaData, 'QUERY_STATS') && Boolean(statsProcess) && statsProcess?.hasPermission !== false
+  const canShowStats = hasCapability(tableMetaData, 'QUERY_STATS') && Boolean(statsProcess) && statsProcess?.hasPermission === true
   // Stable, so the grid's memoized rows are not re-rendered by a new handler each render
   const openColumnStats = useCallback((name: string, label: string) => setStatsColumn({ name, label }), [setStatsColumn])
 
@@ -557,7 +558,7 @@ export function RecordQuery({ tableName, tableMetaData: sourceTableMetaData, all
     f: () => {
       if (!rq.filter.filterPanelOpen && !mobileFilterOpen) handleFilterToggle()
     },
-  }, Boolean(tableMetaData.readPermission))
+  }, canReadRecords(tableMetaData))
 
   const pageRowCount = rq.data.records.length
   const allPageRowsSelected = pageRowCount > 0 && rq.selection.selectionMode === 'rows' && rq.selection.selectedRecordIds.length > 0
@@ -570,7 +571,7 @@ export function RecordQuery({ tableName, tableMetaData: sourceTableMetaData, all
   )
   const isRowSelectedByQuery = selectionMode === 'rows' ? undefined : coveredByQuery
 
-  if (!tableMetaData.readPermission) {
+  if (!canReadRecords(tableMetaData)) {
     return (
       <div role="alert" className="rounded-xl border border-destructive/20 bg-destructive/5 px-4 py-6 text-center text-sm text-destructive" data-qqq-id="query-no-permission">
         You do not have permission to view {tableMetaData.label} records.

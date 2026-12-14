@@ -149,7 +149,7 @@ export function buildTableActions(screen: TableScreen, metaData: QInstance): Tab
   const screenProcesses = getProcessesForTable(metaData, table.name)
   const processes: QProcessMetaData[] = recordPath
     ? getRecordActionProcesses(screenProcesses, table.name)
-    : screenProcesses.filter((process) => process.hasPermission !== false)
+    : screenProcesses.filter((process) => process.hasPermission === true)
   for (const process of [...processes].sort((a, b) => a.label.localeCompare(b.label))) {
     const tableName = launchTableName(process, table.name)
     actions.push({

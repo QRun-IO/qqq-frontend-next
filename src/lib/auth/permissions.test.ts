@@ -23,6 +23,7 @@ import {
   canInsertRecords,
   canReadRecords,
   canRunProcess,
+  canRunReport,
   canViewWidget,
 } from './permissions'
 
@@ -59,5 +60,51 @@ describe('permission gating (QRun-IO/qqq#671)', () => {
   it('loads widgets only when permitted', () => {
     expect(canViewWidget({ hasPermission: true })).toBe(true)
     expect(canViewWidget({ hasPermission: false })).toBe(false)
+  })
+  it('runs reports only when permitted', () => {
+    expect(canRunReport({ hasPermission: true })).toBe(true)
+    expect(canRunReport({ hasPermission: false })).toBe(false)
+    expect(canRunReport(undefined)).toBe(false)
+  })
+
+  // Fail closed: metadata missing the flag (malformed, partial or a stub) never grants access.
+  it('treats a missing or non-boolean hasPermission flag as denied for processes, reports and widgets', () => {
+    const missing = { hasPermission: undefined } as unknown as { hasPermission: boolean }
+    const nonBoolean = { hasPermission: 'true' } as unknown as { hasPermission: boolean }
+    expect(canAccessProcess(missing)).toBe(false)
+    expect(canAccessProcess({} as { hasPermission: boolean })).toBe(false)
+    expect(canRunProcess({ ...missing, isHidden: false })).toBe(false)
+    expect(canRunReport(missing)).toBe(false)
+    expect(canViewWidget(missing)).toBe(false)
+    expect(canViewWidget(undefined)).toBe(false)
+    expect(canAccessProcess(nonBoolean)).toBe(false)
+    expect(canRunReport(nonBoolean)).toBe(false)
+    expect(canViewWidget(nonBoolean)).toBe(false)
+  })
+
+  // Fail closed (A-14): null and non-boolean truthy hasPermission values never grant access.
+  it('treats a null or non-boolean truthy hasPermission flag as denied for processes, reports and widgets', () => {
+    for (const value of [null, 'yes', 'true', 1, {}, []]) {
+      const flagged = { hasPermission: value } as unknown as { hasPermission: boolean }
+      expect(canAccessProcess(flagged), JSON.stringify(value)).toBe(false)
+      expect(canRunProcess({ ...flagged, isHidden: false }), JSON.stringify(value)).toBe(false)
+      expect(canRunReport(flagged), JSON.stringify(value)).toBe(false)
+      expect(canViewWidget(flagged), JSON.stringify(value)).toBe(false)
+    }
+  })
+
+  // Fail closed (A-14): only a literal `true` table permission flag grants access.
+  it('treats a missing, null or non-boolean truthy table permission flag as denied', () => {
+    const flags = ['readPermission', 'insertPermission', 'editPermission', 'deletePermission'] as const
+    const checks = { readPermission: canReadRecords, insertPermission: canInsertRecords, editPermission: canEditRecords, deletePermission: canDeleteRecords }
+    for (const flag of flags) {
+      for (const value of [undefined, null, 'yes', 'true', 1, {}, []]) {
+        const malformed = { ...table(), [flag]: value } as unknown as ReturnType<typeof table>
+        expect(checks[flag](malformed), `${flag}=${JSON.stringify(value)}`).toBe(false)
+      }
+      const { [flag]: _omitted, ...withoutFlag } = table()
+      expect(checks[flag](withoutFlag as ReturnType<typeof table>), `${flag} omitted`).toBe(false)
+      expect(checks[flag](table({ [flag]: true })), `${flag}=true`).toBe(true)
+    }
   })
 })

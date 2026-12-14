@@ -22,6 +22,13 @@
  * returns objects denied with `DenyBehavior.DISABLED` with their permission flag
  * false. The backend always enforces; these helpers keep the UI from offering
  * (or requesting) what it would refuse.
+ *
+ * Every check fails closed: a table action is permitted only when its permission flag
+ * (`readPermission`, `insertPermission`, …) is exactly `true`, and a process, report or
+ * widget only when its `hasPermission` flag is exactly `true`. The backend always serializes
+ * these flags (primitive booleans), so a missing, `null` or non-boolean flag (`"yes"`, `1`,
+ * `{}`) means malformed or partial metadata and is treated as denied, never as allowed.
+ * Callers use these helpers instead of comparing a flag with `false` themselves.
  */
 
 import type { Capability, QProcessMetaData, QReportMetaData, QTableMetaData, QWidgetMetaData } from '@/types'
@@ -46,7 +53,7 @@ export function hasCapability(table: Pick<QTableMetaData, 'capabilities'> | unde
  * @returns Whether the user may read (query/view) records.
  */
 export function canReadRecords(table: TableAccess | undefined): boolean {
-  return Boolean(table?.readPermission)
+  return table?.readPermission === true
 }
 
 /**
@@ -56,7 +63,7 @@ export function canReadRecords(table: TableAccess | undefined): boolean {
  * @returns Whether the user may create records (permission and TABLE_INSERT).
  */
 export function canInsertRecords(table: TableAccess | undefined): boolean {
-  return Boolean(table?.insertPermission) && hasCapability(table, 'TABLE_INSERT')
+  return table?.insertPermission === true && hasCapability(table, 'TABLE_INSERT')
 }
 
 /**
@@ -66,7 +73,7 @@ export function canInsertRecords(table: TableAccess | undefined): boolean {
  * @returns Whether the user may edit records (permission and TABLE_UPDATE).
  */
 export function canEditRecords(table: TableAccess | undefined): boolean {
-  return Boolean(table?.editPermission) && hasCapability(table, 'TABLE_UPDATE')
+  return table?.editPermission === true && hasCapability(table, 'TABLE_UPDATE')
 }
 
 /**
@@ -76,7 +83,7 @@ export function canEditRecords(table: TableAccess | undefined): boolean {
  * @returns Whether the user may delete records (permission and TABLE_DELETE).
  */
 export function canDeleteRecords(table: TableAccess | undefined): boolean {
-  return Boolean(table?.deletePermission) && hasCapability(table, 'TABLE_DELETE')
+  return table?.deletePermission === true && hasCapability(table, 'TABLE_DELETE')
 }
 
 /**
@@ -87,7 +94,7 @@ export function canDeleteRecords(table: TableAccess | undefined): boolean {
  *   `table.bulkEdit` are still launched from table actions).
  */
 export function canAccessProcess(process: Pick<QProcessMetaData, 'hasPermission'> | undefined): boolean {
-  return Boolean(process) && process?.hasPermission !== false
+  return process?.hasPermission === true
 }
 
 /**
@@ -107,7 +114,7 @@ export function canRunProcess(process: Pick<QProcessMetaData, 'isHidden' | 'hasP
  * @returns Whether the user may run the report.
  */
 export function canRunReport(report: Pick<QReportMetaData, 'hasPermission'> | undefined): boolean {
-  return Boolean(report) && report?.hasPermission !== false
+  return report?.hasPermission === true
 }
 
 /**
@@ -117,7 +124,7 @@ export function canRunReport(report: Pick<QReportMetaData, 'hasPermission'> | un
  * @returns Whether the user may load the widget's data.
  */
 export function canViewWidget(widget: Pick<QWidgetMetaData, 'hasPermission'> | undefined): boolean {
-  return Boolean(widget) && widget?.hasPermission !== false
+  return widget?.hasPermission === true
 }
 
 /**

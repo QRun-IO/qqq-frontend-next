@@ -70,6 +70,23 @@ function LoginBrand({ branding }: { branding?: QLoginBranding }) {
 }
 
 /**
+ * The warning shown after a sign-out the server could not confirm (`POST /logout` failed
+ * with an error other than 401): this browser is signed out, the server session may not be.
+ *
+ * @param props - The warning.
+ * @param props.warning - The message, or null.
+ * @returns The warning, or null.
+ */
+function LogoutWarning({ warning }: { warning: string | null }) {
+  if (!warning) return null
+  return (
+    <p role="alert" className="rounded-md border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-left text-sm text-foreground" data-qqq-id="login-logout-warning">
+      {warning}
+    </p>
+  )
+}
+
+/**
  * Card wrapper shared by every login state.
  *
  * @param props - The card contents.
@@ -191,7 +208,7 @@ function PasswordSignIn({ heading, message, error, onSubmit }: PasswordSignInPro
 function LoginContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const { isAuthenticated, isLoading, authMetadata, authError, isSignedOut, signIn, signInWithPassword } = useAuth()
+  const { isAuthenticated, isLoading, authMetadata, authError, isSignedOut, logoutWarning, signIn, signInWithPassword } = useAuth()
   const autoSignInStarted = useRef(false)
   const [loopStopped, setLoopStopped] = React.useState(false)
   const [providerError, setProviderError] = useState<string | null>(null)
@@ -253,6 +270,7 @@ function LoginContent() {
   if (!isLoading && !isAuthenticated && passwordSignIn) {
     return (
       <LoginCard branding={branding}>
+        {isSignedOut && <LogoutWarning warning={logoutWarning} />}
         <PasswordSignIn
           heading={isSignedOut ? signedOutHeading : 'Sign in'}
           message={isSignedOut ? signedOutMessage : undefined}
@@ -268,6 +286,7 @@ function LoginContent() {
       <LoginCard branding={branding}>
         <h1 className="text-xl font-semibold text-foreground">{signedOutHeading}</h1>
         <p className="text-sm text-muted-foreground">{signedOutMessage}</p>
+        <LogoutWarning warning={logoutWarning} />
         <button type="button" onClick={signInAgain} className={BUTTON_CLASS} data-qqq-id="button-sign-in">
           Sign in
         </button>

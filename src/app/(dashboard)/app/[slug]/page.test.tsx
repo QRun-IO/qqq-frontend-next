@@ -134,7 +134,8 @@ describe('SlugPage process initialization', () => {
     params.slug = greeting.name
     location.search = 'recordsParam=recordIds&recordIds=1,3'
     server.use(http.get('/qqq/v1/metaData', () => HttpResponse.json({
-      ...registry, processes: { [greeting.name]: { name: greeting.name, label: greeting.label } },
+      // the light registry carries hasPermission (always serialized by the backend); permission checks fail closed
+      ...registry, processes: { [greeting.name]: { name: greeting.name, label: greeting.label, hasPermission: true } },
     })))
   })
 

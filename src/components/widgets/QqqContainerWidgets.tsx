@@ -94,7 +94,7 @@ export function QqqParentWidget({ widgetMetaData, data, widgetRegistry, childPar
 
   const children = useMemo(() => (names ?? []).flatMap((childName) => {
     const meta = typeof childName === 'string' ? registry?.[childName] : undefined
-    return meta && meta.hasPermission !== false ? [meta] : []
+    return meta?.hasPermission === true ? [meta] : []
   }), [names, registry])
 
   if (!names || names.some((childName) => typeof childName !== 'string')) {

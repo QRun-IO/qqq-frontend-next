@@ -90,7 +90,7 @@ export function TableMetadataExplorer({ table }: { table: QTableMetaData }) {
             ['Label', table.label],
             ['Primary key', table.primaryKeyField],
             ['Capabilities', capabilities || 'all'],
-            ['Your permissions', ['read', 'insert', 'edit', 'delete'].filter((_, index) => [table.readPermission, table.insertPermission, table.editPermission, table.deletePermission][index]).join(', ') || 'none'],
+            ['Your permissions', ['read', 'insert', 'edit', 'delete'].filter((_, index) => [table.readPermission, table.insertPermission, table.editPermission, table.deletePermission][index] === true).join(', ') || 'none'],
             ['Uses variants', table.usesVariants ? `yes (${table.variantTableLabel})` : 'no'],
             ['Record search fields', (table.searchFields ?? []).join(', ') || '—'],
           ].map(([label, value]) => (

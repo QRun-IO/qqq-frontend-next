@@ -22,6 +22,7 @@
  */
 
 import type { QFieldMetaData, QTableMetaData, QVirtualFieldMetaData } from '@/types'
+import { canReadRecords } from '@/lib/auth/permissions'
 import { sizeWidth } from './adornment-utils'
 import { DATE_COLUMN_WIDTH, DATE_TIME_COLUMN_WIDTH } from './datetime-utils'
 
@@ -103,9 +104,9 @@ export interface QueryColumn {
  */
 export function withReadableExposedJoins(table: QTableMetaData, allTables: Record<string, QTableMetaData>): QTableMetaData {
   const joins = (table.exposedJoins ?? []).filter(({ joinTable, joinPath = [] }) => {
-    if (!joinTable?.name || joinTable.readPermission === false) return false
+    if (!joinTable?.name || !canReadRecords(joinTable)) return false
     const names = [joinTable.name, ...joinPath.flatMap(({ leftTable, rightTable }) => [leftTable, rightTable])]
-    return names.every((name) => name === table.name || allTables[name]?.readPermission === true)
+    return names.every((name) => name === table.name || canReadRecords(allTables[name]))
   })
   return joins.length === table.exposedJoins?.length ? table : { ...table, exposedJoins: joins }
 }
@@ -167,7 +168,7 @@ export function getQueryColumns(table: QTableMetaData): QueryColumn[] {
   }
   for (const join of table.exposedJoins ?? []) {
     const joinTable = join.joinTable
-    if (!joinTable?.fields || joinTable.readPermission === false) continue
+    if (!joinTable?.fields || !canReadRecords(joinTable)) continue
     const joinLabel = join.label || joinTable.label
     const joinGroup = `${joinTable.label} Fields`
     const joinColumn = (field: QFieldMetaData, isVirtual: boolean, isQueryCriteria: boolean): QueryColumn => ({

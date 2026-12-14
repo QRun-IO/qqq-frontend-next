@@ -62,7 +62,7 @@ import type {
 
 import { getErrorStatusCode } from '@/lib/utils/error-utils'
 import { internalAppHref } from '@/lib/utils/internal-app-href'
-import apiClient from './client'
+import apiClient, { CLIENT_CHANNEL_HEADER, CSRF_HEADER } from './client'
 import { userActivityHeader } from '@/lib/auth/user-activity'
 
 const BASE = '/qbit/collaboration'
@@ -686,7 +686,7 @@ export function beaconPresence(input: PresenceRequest) {
     method: 'DELETE',
     credentials: 'include',
     keepalive: true,
-    headers: { 'Content-Type': 'application/json', 'X-QQQ-Client': 'next-ui', ...userActivityHeader() },
+    headers: { 'Content-Type': 'application/json', ...CLIENT_CHANNEL_HEADER, ...CSRF_HEADER, ...userActivityHeader() },
     body: JSON.stringify({
       connectionId: input.connectionId,
       table: input.table,

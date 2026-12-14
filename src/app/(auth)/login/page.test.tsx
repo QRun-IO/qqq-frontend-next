@@ -49,6 +49,9 @@ function withAuth(metadata: QAuthenticationMetaData | null, overrides: Partial<A
     signIn: vi.fn(async () => {}),
     signInWithPassword: vi.fn(async () => {}),
     logout: vi.fn(async () => {}),
+    switchAccount: vi.fn(async () => {}),
+    canSwitchAccount: false,
+    logoutWarning: null,
     handleOAuthCallback: vi.fn(async () => {}),
     ...overrides,
   }
@@ -116,6 +119,26 @@ describe('LoginPage', () => {
     render(<LoginPage />)
     expect(screen.getByRole('heading', { name: 'You have signed out' })).toBeInTheDocument()
     expect(screen.getByLabelText('Username')).toBeInTheDocument()
+  })
+
+  it('warns after a sign-out the server could not confirm, for provider and password sign-in', () => {
+    const warning = 'You were signed out of this browser, but the server could not confirm the sign-out (Internal Server Error).'
+    withAuth({ name: 'mock', type: 'MOCK' }, { isSignedOut: true, logoutWarning: warning })
+    const { unmount } = render(<LoginPage />)
+    expect(screen.getByRole('heading', { name: 'You have signed out' })).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent(warning)
+    expect(screen.getByRole('alert')).toHaveAttribute('data-qqq-id', 'login-logout-warning')
+    unmount()
+    withAuth(tableBased, { isSignedOut: true, logoutWarning: warning })
+    render(<LoginPage />)
+    expect(screen.getByRole('alert')).toHaveTextContent(warning)
+    expect(screen.getByLabelText('Username')).toBeInTheDocument()
+  })
+
+  it('shows no sign-out warning after a confirmed sign-out', () => {
+    withAuth({ name: 'mock', type: 'MOCK' }, { isSignedOut: true, logoutWarning: null })
+    render(<LoginPage />)
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('says so when the sign-out was the automatic logoff', async () => {

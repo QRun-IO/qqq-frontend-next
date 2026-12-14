@@ -26,8 +26,8 @@ import { hasUiSettings, uiSetting } from './ui-settings'
  * processes the instance adds to every query and record screen ({@link getProcessesForAllScreens}).
  *
  * Filters out processes where `isHidden === true` (admin-only or suppressed entries)
- * and where `hasPermission === false` (backend signals the current user lacks access).
- * Processes with `hasPermission` unset (`undefined`) are treated as permitted.
+ * and where `hasPermission` is not `true` (backend signals the current user lacks access).
+ * Processes with `hasPermission` unset (`undefined`) are treated as denied (fail-closed).
  *
  * Typically called from the Record Query and Record View pages before splitting the
  * result into single-record and bulk process lists via `getSingleRecordProcesses` and
@@ -73,7 +73,7 @@ export function getProcessesForRecordView(metaData: QInstance, tableName: string
  */
 function getOwnProcesses(metaData: QInstance, tableName: string): QProcessMetaData[] {
   return Object.values(metaData.processes ?? {}).filter(
-    (p) => p.tableName === tableName && !p.isHidden && p.hasPermission !== false
+    (p) => p.tableName === tableName && !p.isHidden && p.hasPermission === true
   )
 }
 
@@ -114,7 +114,7 @@ export function getProcessesForAllScreens(metaData: QInstance): QProcessMetaData
   const found: QProcessMetaData[] = []
   for (const name of names) {
     const process = typeof name === 'string' ? processes[name] : undefined
-    if (process && process.hasPermission !== false && !found.includes(process)) found.push(process)
+    if (process?.hasPermission === true && !found.includes(process)) found.push(process)
   }
   return found
 }
@@ -130,7 +130,7 @@ export function getProcessesForAllScreens(metaData: QInstance): QProcessMetaData
  */
 export function getRecordActionProcesses(processes: QProcessMetaData[] | undefined, tableName: string): QProcessMetaData[] {
   return (processes ?? []).filter(
-    (p) => (p.tableName !== tableName || !p.isHidden) && p.hasPermission && (p.maxInputRecords ?? Infinity) >= 1
+    (p) => (p.tableName !== tableName || !p.isHidden) && p.hasPermission === true && (p.maxInputRecords ?? Infinity) >= 1
   )
 }
 

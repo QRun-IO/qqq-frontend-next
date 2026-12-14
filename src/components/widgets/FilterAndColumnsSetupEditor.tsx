@@ -208,7 +208,7 @@ function VariantFilterSetupGrid({ table, filter, onFilterChange, columns, onColu
   }, [])
   const { data: metaData } = useMetaData()
   const statsProcess = metaData?.processes?.[COLUMN_STATS_PROCESS]
-  const canShowStats = hasCapability(table, 'QUERY_STATS') && Boolean(statsProcess) && statsProcess?.hasPermission !== false
+  const canShowStats = hasCapability(table, 'QUERY_STATS') && Boolean(statsProcess) && statsProcess?.hasPermission === true
   const filteredColumns = useMemo(() => {
     const names = new Set<string>()
     const visit = (group: QQueryFilter) => {

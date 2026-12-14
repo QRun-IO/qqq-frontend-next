@@ -63,7 +63,7 @@ export function toolsTarget(metadata: QInstance | undefined) {
       metadata?.apps[target.key]?.widgets?.some(
         (name) =>
           metadata.widgets[name]?.type === 'QQQ_TOOLS' &&
-          metadata.widgets[name]?.hasPermission !== false
+          metadata.widgets[name]?.hasPermission === true
       )
   )
 }

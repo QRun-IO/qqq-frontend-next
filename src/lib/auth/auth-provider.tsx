@@ -36,7 +36,11 @@
 // The session cookies are HttpOnly and never read or written here (QRun-IO/qqq#733):
 // the backend sets them at sign-in, resumes from them, and expires them at logout.
 // Explicit logout ends the backend session, clears per-user client data, and keeps
-// the tab signed out until the user signs in again. A 401 from any other call means
+// the tab signed out until the user signs in again. It has two tiers (GC-4.3.0 unified
+// auth contract): Sign out ends the QQQ session only; Switch account (OAUTH2 / AUTH_0)
+// also ends the identity provider session through its end-session URL. A server logout
+// failure other than 401 is never hidden: the browser is still signed out, and the login
+// page says the server session may still be active. A 401 from any other call means
 // the session expired: the user is sent to /login?returnTo=<page>, which signs in
 // again automatically where the auth type allows it.
 
@@ -51,6 +55,7 @@ import {
   createPasswordSession,
   getAuthenticationMetaData,
   logout as apiLogout,
+  type LogoutResponse,
   manageSession,
   resumeSession,
   type SessionResponse,
@@ -63,10 +68,12 @@ import { getErrorMessage, getErrorStatusCode } from '@/lib/utils/error-utils'
 import {
   claimClientData,
   clearUserClientData,
+  getLogoutWarning,
   getStoredUser,
   hasSessionHint,
   isSignedOut as readSignedOut,
   resetReauthAttempts,
+  setLogoutWarning,
   setSessionHint,
   setSignedOut,
   storeSessionValues,
@@ -77,9 +84,11 @@ import {
   buildEndSessionUrl,
   exchangeAuth0Code,
   identityFromIdToken,
+  navigateToProvider,
   PKCE_STORAGE,
   redirectUri,
   startAuthorizationRedirect,
+  validateProviderLogoutUrl,
 } from './oidc'
 import { currentReturnTo } from './return-to'
 
@@ -129,8 +138,28 @@ export interface AuthContextType {
    * @param password - The password.
    */
   signInWithPassword: (username: string, password: string) => Promise<void>
-  /** Logs the user out, clears local state, and redirects to the login page. */
+  /**
+   * Sign out (app sign-out): ends the QQQ server session (`POST /logout`), clears local
+   * auth state and caches, and goes to the login page. The identity provider session is
+   * left alone; the next sign-in still asks for credentials (`prompt=login`, `max_age=0`).
+   * A server logout failure other than 401 is reported through {@link logoutWarning}.
+   */
   logout: () => Promise<void>
+  /**
+   * Switch account / sign out of the organization (provider sign-out, OAUTH2 and AUTH_0):
+   * everything {@link logout} does, then sends the browser to the identity provider's
+   * end-session URL (from `POST /logout`, else OIDC discovery `end_session_endpoint` or
+   * Auth0 `/v2/logout`) so another person can sign in on a shared device. Falls back to
+   * {@link logout} for other authentication types.
+   */
+  switchAccount: () => Promise<void>
+  /** Whether {@link switchAccount} ends an identity provider session (OAUTH2 or AUTH_0). */
+  canSwitchAccount: boolean
+  /**
+   * Why the last sign-out may not have ended the server session (the server answered
+   * `POST /logout` with an error other than 401), or null. Cleared on the next sign-in.
+   */
+  logoutWarning: string | null
   /**
    * Handles the OAuth2/PKCE redirect callback.
    *
@@ -167,6 +196,22 @@ const ANONYMOUS_TYPES = new Set(['MOCK', 'FULLY_ANONYMOUS'])
 const RESUMABLE_TYPES = new Set(['OAUTH2', 'AUTH_0', 'TABLE_BASED'])
 /** Types that redirect to an identity provider to sign in and out. */
 const PROVIDER_TYPES = new Set(['OAUTH2', 'AUTH_0'])
+
+/**
+ * The two sign-out tiers: `app` ends the QQQ session only; `provider` also ends the
+ * identity provider session (switch account / sign out of the organization).
+ */
+type LogoutTier = 'app' | 'provider'
+
+/**
+ * The warning shown when the server could not end the session.
+ *
+ * @param detail - The server's explanation, when it gave one.
+ * @returns The message for the login page.
+ */
+export function logoutFailureMessage(detail?: string): string {
+  return `You were signed out of this browser, but the server could not confirm the sign-out${detail ? ` (${detail})` : ''}. Your server session may stay active until it expires; close the browser if this is a shared device.`
+}
 
 /**
  * A readable message for a failed sign-in.
@@ -218,6 +263,7 @@ export function AuthProvider({ children, onAuthError }: AuthProviderProps) {
   const [authMetadata, setAuthMetadata] = useState<QAuthenticationMetaData | null>(null)
   const [authError, setAuthError] = useState<string | null>(null)
   const [signedOut, setSignedOutState] = useState(false)
+  const [logoutWarning, setLogoutWarningState] = useState<string | null>(null)
   const redirectingToLogin = useRef(false)
 
   /**
@@ -319,6 +365,7 @@ export function AuthProvider({ children, onAuthError }: AuthProviderProps) {
         // The provider callback (/token, /callback) establishes the session itself.
         if (/^\/(token|callback)(\/|$)/.test(window.location.pathname)) return
         if (readSignedOut()) {
+          setLogoutWarningState(getLogoutWarning())
           setSignedOutState(true)
           applySession(null)
           return
@@ -349,6 +396,8 @@ export function AuthProvider({ children, onAuthError }: AuthProviderProps) {
     setAuthError(null)
     setSignedOut(false)
     setSignedOutState(false)
+    setLogoutWarning(null)
+    setLogoutWarningState(null)
     setIsLoading(true)
     try {
       const metadata = await loadMetadata()
@@ -392,6 +441,8 @@ export function AuthProvider({ children, onAuthError }: AuthProviderProps) {
       setSessionHint(true)
       setSignedOut(false)
       setSignedOutState(false)
+      setLogoutWarning(null)
+      setLogoutWarningState(null)
       resetReauthAttempts()
       applySession(signedIn)
     } catch (error) {
@@ -401,14 +452,14 @@ export function AuthProvider({ children, onAuthError }: AuthProviderProps) {
     }
   }, [applySession])
 
-  const handleLogout = useCallback(async () => {
+  const endSession = useCallback(async (tier: LogoutTier) => {
     // Do not offer another sign-in until the old response has expired its cookies (#984).
     let leavingForProvider = false
     setIsLoading(true)
     try {
       const metadata = authMetadata
       const loginPath = `/login?returnTo=${encodeURIComponent(currentReturnTo())}`
-      const providerLogout = Boolean(metadata && PROVIDER_TYPES.has(metadata.type))
+      const providerLogout = tier === 'provider' && Boolean(metadata && PROVIDER_TYPES.has(metadata.type))
       // Signed out first: protected pages unmount (no refetch with an ending session) and the
       // login page shows the signed-out state instead of signing in again. Provider logouts
       // leave the page for the identity provider instead, so no in-app navigation is started.
@@ -424,14 +475,15 @@ export function AuthProvider({ children, onAuthError }: AuthProviderProps) {
       // any late response is discarded, so none can refresh the sessionId cookie the logout
       // expires or change auth state after it.
       apiClient.endSession()
-      try {
-        // the backend also expires both session cookies (QRun-IO/qqq#674)
-        await apiLogout()
-      } catch (error) {
-        // The local sign-out still happens; the backend session is left to expire, and the
-        // next sign-in replaces its cookies (QRun-IO/qqq#733).
-        console.warn('[Auth] Backend logout failed:', error instanceof Error ? error.message : error)
-      }
+      // the backend also expires both session cookies (QRun-IO/qqq#674); a 401 means the session
+      // had already ended. Any other failure still signs this browser out, and is shown to the
+      // user: the server session may still be active until it expires.
+      const result = await apiLogout().catch((error: unknown): LogoutResponse => ({
+        serverLogoutFailed: true,
+        serverError: error instanceof Error ? error.message : undefined,
+      }))
+      const warning = result.serverLogoutFailed ? logoutFailureMessage(result.serverError) : null
+      if (warning) console.warn('[Auth] Backend logout failed:', result.serverError)
       resetReauthAttempts()
       clearUserClientData()
       // Forget the analytics identity with the session (Material resets its providers on logout)
@@ -439,15 +491,22 @@ export function AuthProvider({ children, onAuthError }: AuthProviderProps) {
       clearAuthMetadataCache()
       resetUiApiExtensions()
       queryClient.clear()
+      // kept in this tab's sessionStorage, so it is still shown after the provider sign-out page
+      setLogoutWarning(warning)
+      setLogoutWarningState(warning)
 
-      if (metadata && PROVIDER_TYPES.has(metadata.type)) {
+      if (providerLogout && metadata) {
         try {
-          const endSession = await buildEndSessionUrl(metadata, `${window.location.origin}/login`)
-          if (endSession) {
-            window.location.assign(endSession)
+          // the backend's end-session URL for this session first, else the provider's own
+          const candidate = result.endSessionUrl ?? await buildEndSessionUrl(metadata, `${window.location.origin}/login`)
+          // validated right before leaving, whichever source it came from (A-15)
+          const target = candidate ? await validateProviderLogoutUrl(metadata, candidate) : null
+          if (target) {
+            navigateToProvider(target)
             leavingForProvider = true
             return
           }
+          if (candidate) console.warn('[Auth] Identity provider sign-out URL refused: not an https URL on the provider origin.')
         } catch (error) {
           console.warn('[Auth] Identity provider sign-out unavailable:', error instanceof Error ? error.message : error)
         }
@@ -460,6 +519,9 @@ export function AuthProvider({ children, onAuthError }: AuthProviderProps) {
       if (!leavingForProvider) setIsLoading(false)
     }
   }, [authMetadata, router])
+
+  const handleLogout = useCallback(() => endSession('app'), [endSession])
+  const switchAccount = useCallback(() => endSession('provider'), [endSession])
 
   const handleOAuthCallback = useCallback(async (code: string, state: string, codeVerifier?: string) => {
     const storedState = sessionStorage.getItem(PKCE_STORAGE.state)
@@ -491,6 +553,8 @@ export function AuthProvider({ children, onAuthError }: AuthProviderProps) {
     setSessionHint(true)
     setSignedOut(false)
     setSignedOutState(false)
+    setLogoutWarning(null)
+    setLogoutWarningState(null)
     resetReauthAttempts()
     applySession(signedIn)
     setIsLoading(false)
@@ -508,6 +572,9 @@ export function AuthProvider({ children, onAuthError }: AuthProviderProps) {
         signIn,
         signInWithPassword,
         logout: handleLogout,
+        switchAccount,
+        canSwitchAccount: Boolean(authMetadata && PROVIDER_TYPES.has(authMetadata.type)),
+        logoutWarning,
         handleOAuthCallback,
       }}
     >

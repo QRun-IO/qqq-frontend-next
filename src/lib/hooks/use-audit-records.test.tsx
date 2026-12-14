@@ -229,11 +229,13 @@ describe('useAuditRecords', () => {
 })
 
 it('uses an available table audit capability, else the permission-filtered instance metadata', () => {
-  const instance = { processes: { GetAuditsForRecord: {} }, tables: { audit: {} } } as unknown as QInstance
+  const instance = { processes: { GetAuditsForRecord: { hasPermission: true } }, tables: { audit: { readPermission: true } } } as unknown as QInstance
   // RC.15 reports unaudited tables as unavailable, though explicit audits can exist: fall back
   expect(auditSource(instance, {})).toBe('process')
   expect(auditSource(instance, { audits: { available: false, processName: 'custom' } })).toBe('process')
   expect(auditSource({ processes: {}, tables: {} } as unknown as QInstance, { audits: { available: false } })).toBeNull()
+  // fail closed: metadata without the permission flags never grants the fallback
+  expect(auditSource({ processes: { GetAuditsForRecord: {} }, tables: { audit: {} } } as unknown as QInstance, {})).toBeNull()
   expect(auditSource(instance, { audits: { available: true, processName: 'custom', tableName: 'history' } })).toBe('process')
   expect(auditSource(instance, { audits: { available: true, tableName: 'history' } })).toBe('table')
 })

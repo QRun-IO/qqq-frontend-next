@@ -142,3 +142,27 @@ describe('defaultColumnVisibility', () => {
     expect(defaultColumnVisibility(metadata, 0).computed).toBe(false)
   })
 })
+
+// A-14: a join table is readable only when its readPermission is exactly `true`
+describe('withReadableExposedJoins / getQueryColumns fail closed (A-14)', () => {
+  it.each([undefined, null, 'true', 1, {}])('drops a join whose table readPermission is %j', (flag) => {
+    const base = { ...table, readPermission: true }
+    const target = { ...table, name: 'target', label: 'Target', readPermission: flag } as unknown as QTableMetaData
+    const joined = {
+      ...base,
+      exposedJoins: [{ label: 'Target', isMany: false, joinTable: target, joinPath: [{ name: 'direct', type: 'MANY_TO_ONE', leftTable: 'thing', rightTable: 'target' }] }],
+    } as QTableMetaData
+    expect(withReadableExposedJoins(joined, { thing: base, target }).exposedJoins).toEqual([])
+    expect(getQueryColumns(joined).some((column) => column.label.startsWith('Target:'))).toBe(false)
+  })
+
+  it('drops a join whose path table is missing from the instance metadata', () => {
+    const base = { ...table, readPermission: true }
+    const target = { ...table, name: 'target', label: 'Target', readPermission: true }
+    const joined = {
+      ...base,
+      exposedJoins: [{ label: 'Target', isMany: false, joinTable: target, joinPath: [{ name: 'via', type: 'MANY_TO_ONE', leftTable: 'thing', rightTable: 'unknown' }] }],
+    } as QTableMetaData
+    expect(withReadableExposedJoins(joined, { thing: base, target }).exposedJoins).toEqual([])
+  })
+})

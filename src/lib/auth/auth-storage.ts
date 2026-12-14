@@ -28,6 +28,7 @@ const REAUTH_KEY = 'qqq.reauthAttempts'
 const CLIENT_DATA_OWNER_KEY = 'qqq.clientDataOwner'
 const SESSION_VALUES_KEY = 'qqq.sessionValues'
 const SESSION_HINT_KEY = 'qqq.sessionHint'
+const LOGOUT_WARNING_KEY = 'qqq.logoutWarning'
 
 /** The displayed identity of the signed-in user. */
 export interface StoredUser {
@@ -69,6 +70,26 @@ export function isSignedOut(): boolean {
 export function setSignedOut(signedOut: boolean): void {
   if (signedOut) storage('session')?.setItem(SIGNED_OUT_KEY, '1')
   else storage('session')?.removeItem(SIGNED_OUT_KEY)
+}
+
+/**
+ * The warning from the last sign-out in this tab (the server could not end the session),
+ * kept in sessionStorage so it survives the trip to the identity provider's sign-out page.
+ *
+ * @returns The warning, or null.
+ */
+export function getLogoutWarning(): string | null {
+  return storage('session')?.getItem(LOGOUT_WARNING_KEY) || null
+}
+
+/**
+ * Records or clears the sign-out warning shown on the login page.
+ *
+ * @param warning - The warning, or null to clear it (on the next sign-in).
+ */
+export function setLogoutWarning(warning: string | null): void {
+  if (warning) storage('session')?.setItem(LOGOUT_WARNING_KEY, warning)
+  else storage('session')?.removeItem(LOGOUT_WARNING_KEY)
 }
 
 /**

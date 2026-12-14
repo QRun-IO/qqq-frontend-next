@@ -232,15 +232,19 @@ describe('streamAssistantTurn', () => {
   it('posts the text and page context and delivers events in order without pings', async () => {
     let body: unknown
     let accept: string | null = null
+    let csrf: string | null = null
     server.use(http.post(`${BASE}/conversations/4/turns`, async ({ request }) => {
       body = await request.json()
       accept = request.headers.get('accept')
+      csrf = request.headers.get('x-qqq-csrf')
       return streamResponse(sse(START, ['ping', {}], DELTA_A).slice(0, 37), sse(START, ['ping', {}], DELTA_A).slice(37), sse(DELTA_B, END))
     }))
     const events: AssistantStreamEvent[] = []
     const result = await streamAssistantTurn(4, { text: 'Hi', pageContext: { tableName: 'person' } }, { onEvent: (event) => events.push(event) })
     expect(body).toEqual({ text: 'Hi', pageContext: { tableName: 'person' } })
     expect(accept).toBe('text/event-stream')
+    // the streamed POST carries the CSRF header like every client mutation (GC-4.3.0)
+    expect(csrf).toBe('1')
     expect(events.map((event) => event.type)).toEqual(['message.start', 'text.delta', 'text.delta', 'message.end'])
     expect(result).toEqual({ status: 'COMPLETE', turnId: 9, lastSeq: 4 })
   })

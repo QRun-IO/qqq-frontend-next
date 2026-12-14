@@ -35,7 +35,7 @@ import type {
   AssistantStreamEvent,
 } from '@/types/assistant'
 import { getErrorStatusCode } from '@/lib/utils/error-utils'
-import apiClient, { apiUrl, CLIENT_CHANNEL_HEADER } from './client'
+import apiClient, { apiUrl, CLIENT_CHANNEL_HEADER, csrfHeaders } from './client'
 import { userActivityHeader } from '@/lib/auth/user-activity'
 import { anyAbortSignal } from '@/lib/utils/abort'
 import { SseParser, type SseEvent } from './sse-parser'
@@ -421,7 +421,8 @@ async function openStream(path: string, init: RequestInit, signal?: AbortSignal)
     ...init,
     credentials: 'include',
     cache: 'no-store',
-    headers: { Accept: 'text/event-stream', ...CLIENT_CHANNEL_HEADER, ...userActivityHeader(), ...(init.headers as Record<string, string> | undefined) },
+    // a streamed POST is a state-changing request: it carries the CSRF header like the client's
+    headers: { Accept: 'text/event-stream', ...CLIENT_CHANNEL_HEADER, ...userActivityHeader(), ...csrfHeaders(init.method), ...(init.headers as Record<string, string> | undefined) },
     signal: signal ? anyAbortSignal([signal, apiClient.sessionSignal()]) : apiClient.sessionSignal(),
   })
   if (!response.ok) {

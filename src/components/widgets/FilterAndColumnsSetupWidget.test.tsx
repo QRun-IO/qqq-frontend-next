@@ -50,7 +50,7 @@ function table(name: string, fields: Record<string, [string, string]>): QTableMe
   } as unknown as QTableMetaData
 }
 
-const petSpecies = table('petSpecies', { possibleValueId: ['ID', 'INTEGER'], possibleValueLabel: ['Species', 'STRING'] })
+const petSpecies = { ...table('petSpecies', { possibleValueId: ['ID', 'INTEGER'], possibleValueLabel: ['Species', 'STRING'] }), readPermission: true }
 const person = table('person', {
   id: ['Id', 'INTEGER'], firstName: ['First Name', 'STRING'], lastName: ['Last Name', 'STRING'],
   email: ['Email', 'STRING'], birthDate: ['Birth Date', 'DATE'],

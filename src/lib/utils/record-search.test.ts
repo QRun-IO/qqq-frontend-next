@@ -62,3 +62,11 @@ describe('isRecordSearchTerm / recordSearchResultPath', () => {
     expect(recordSearchResultPath({ tableName: 'file', recordId: 'a/b c', recordLabel: 'x' })).toBe('/app/file/a%2Fb%20c')
   })
 })
+
+// A-14: only a literal `true` readPermission makes a table searchable
+describe('searchableTables fails closed (A-14)', () => {
+  it.each([undefined, null, 'true', 1, {}])('leaves out a table whose readPermission is %j', (flag) => {
+    const metaData = { tables: { pet: table('pet', { searchFields: ['name'], readPermission: flag as unknown as boolean }) } } as unknown as QInstance
+    expect(searchableTables(metaData)).toEqual([])
+  })
+})

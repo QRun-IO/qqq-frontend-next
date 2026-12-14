@@ -23,6 +23,7 @@
  */
 
 import type { QAuthenticationMetaData } from '@/types'
+import { parseSecureProviderUrl } from '@/lib/utils/safe-url'
 import { clearProviderError } from './callback-errors'
 
 /** sessionStorage keys that carry one authorization attempt across the IdP redirect. */
@@ -291,4 +292,73 @@ export async function buildEndSessionUrl(authMeta: QAuthenticationMetaData, post
   const endpoint = (await discoverProvider(baseUrl)).end_session_endpoint
   if (!endpoint) return null
   return `${endpoint}?${new URLSearchParams({ client_id: clientId, post_logout_redirect_uri: postLogoutRedirect })}`
+}
+
+/**
+ * Keeps a provider sign-out URL only when it is safe to leave the app for: `https:` (or
+ * `http:` on `localhost`, `127.0.0.1` or `[::1]`), no `user:pass@` credentials, no control
+ * characters or backslashes, and on one of the expected identity provider origins. With no
+ * expected origin the URL is refused (fail closed).
+ *
+ * @param candidate - The end-session URL (from the backend or built from discovery).
+ * @param allowedOrigins - The identity provider origins the URL may point at.
+ * @returns The canonical URL, or null.
+ */
+export function safeProviderLogoutUrl(candidate: unknown, allowedOrigins: readonly string[]): string | null {
+  const url = parseSecureProviderUrl(candidate)
+  if (!url || !allowedOrigins.includes(url.origin)) return null
+  return url.href
+}
+
+/**
+ * The origin of a URL, or null when it does not parse.
+ *
+ * @param value - The URL.
+ * @returns Its origin, or null.
+ */
+function originOf(value: string | undefined): string | null {
+  if (!value) return null
+  try {
+    const origin = new URL(value).origin
+    return origin === 'null' ? null : origin
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Validates the final identity provider sign-out URL immediately before the browser is sent
+ * there, whether the backend returned it (`endSessionUrl`) or it was built from the OIDC
+ * discovery document / Auth0 base URL. The URL must pass {@link safeProviderLogoutUrl} with
+ * the configured provider origin (`baseUrl`) or, for OAUTH2, the origin of the discovered
+ * `end_session_endpoint` as the expected origins. Discovery runs only when the URL is not
+ * on the configured origin, and a discovery failure only narrows the allowed origins.
+ *
+ * @param authMeta - Backend authentication metadata (the provider's configuration).
+ * @param candidate - The end-session URL to validate.
+ * @returns The canonical URL to navigate to, or null when it must not be followed.
+ */
+export async function validateProviderLogoutUrl(authMeta: QAuthenticationMetaData, candidate: string): Promise<string | null> {
+  const baseUrl = authMeta.values?.baseUrl
+  const configured = originOf(baseUrl)
+  const origins = configured ? [configured] : []
+  const direct = safeProviderLogoutUrl(candidate, origins)
+  if (direct || !baseUrl || authMeta.type === 'AUTH_0') return direct
+  try {
+    const discovered = originOf((await discoverProvider(baseUrl)).end_session_endpoint)
+    if (discovered) origins.push(discovered)
+  } catch {
+    // discovery unavailable: only the configured origin is trusted
+  }
+  return safeProviderLogoutUrl(candidate, origins)
+}
+
+/**
+ * Sends the browser to an identity provider page (its end-session endpoint). A separate
+ * function so the destination can be observed in tests.
+ *
+ * @param url - The absolute provider URL.
+ */
+export function navigateToProvider(url: string): void {
+  window.location.assign(url)
 }

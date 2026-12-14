@@ -30,6 +30,7 @@ import { ExternalLink, Link2, Loader2, Pencil, ArrowRight } from 'lucide-react'
 import { toast } from 'sonner'
 
 import type { QFieldMetaData, QIcon, QRecord, QTableMetaData } from '@/types'
+import { canEditRecords } from '@/lib/auth/permissions'
 import type { RecordSearchResult } from '@/lib/api/record-search'
 import { getRecord } from '@/lib/api/tables'
 import { loadTableMetaData } from '@/lib/api/metadata'
@@ -175,7 +176,7 @@ export function RecordPreview({ result, tableLabel, icon, term, headingId }: Rec
   const table = metadata.data
   const fields = table ? previewFields(table) : []
   // as canEditRecords: the edit permission and the TABLE_UPDATE capability
-  const canEdit = Boolean(table?.editPermission) && Boolean(table?.capabilities?.includes('TABLE_UPDATE'))
+  const canEdit = canEditRecords(table)
   const highlights = (result.highlights ?? []).filter((highlight) => highlight.text.trim())
 
   /** Copies the record's link. */

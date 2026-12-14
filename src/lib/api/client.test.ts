@@ -76,6 +76,49 @@ describe('APIClient', () => {
     }
   })
 
+  it('sends X-QQQ-CSRF: 1 on every state-changing request and not on GET (GC-4.3.0 CSRF guard)', async () => {
+    const { default: apiClient } = await import('./client')
+    const { TERMINAL_APPROVE_HEADER } = await import('./terminal-login')
+    const instance = apiClient.getInstance()
+    const originalAdapter = instance.defaults.adapter
+    const sent: Array<{ method?: string; csrf: unknown; approve: unknown }> = []
+    instance.defaults.adapter = async (config) => {
+      sent.push({ method: config.method, csrf: config.headers.get('X-QQQ-CSRF'), approve: config.headers.get('X-QQQ-Terminal-Approve') })
+      return { data: {}, status: 200, statusText: 'OK', headers: {}, config }
+    }
+    try {
+      await apiClient.get('/metaData')
+      await apiClient.post('/table/person/query', {})
+      await apiClient.put('/table/person/1', {})
+      await apiClient.patch('/table/person/1', {})
+      await apiClient.delete('/table/person/1')
+      // headers a call already sets (the terminal approval) are kept alongside it
+      await apiClient.post('/terminalLogin/approve', {}, { headers: { ...TERMINAL_APPROVE_HEADER } })
+    } finally {
+      instance.defaults.adapter = originalAdapter
+    }
+    expect(sent).toEqual([
+      { method: 'get', csrf: undefined, approve: undefined },
+      { method: 'post', csrf: '1', approve: undefined },
+      { method: 'put', csrf: '1', approve: undefined },
+      { method: 'patch', csrf: '1', approve: undefined },
+      { method: 'delete', csrf: '1', approve: undefined },
+      { method: 'post', csrf: '1', approve: '1' },
+    ])
+  })
+
+  it('builds the CSRF header for fetch requests made outside the client', async () => {
+    const { csrfHeaders, isStateChangingMethod } = await import('./client')
+    for (const method of ['POST', 'put', 'Patch', 'DELETE']) {
+      expect(isStateChangingMethod(method)).toBe(true)
+      expect(csrfHeaders(method)).toEqual({ 'X-QQQ-CSRF': '1' })
+    }
+    for (const method of ['GET', 'head', 'OPTIONS', undefined]) {
+      expect(isStateChangingMethod(method)).toBe(false)
+      expect(csrfHeaders(method)).toEqual({})
+    }
+  })
+
   it('should expose setUnauthorizedCallback', async () => {
     const { default: apiClient } = await import('./client')
     expect(typeof apiClient.setUnauthorizedCallback).toBe('function')

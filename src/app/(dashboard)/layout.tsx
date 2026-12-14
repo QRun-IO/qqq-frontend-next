@@ -77,7 +77,8 @@ import { NotificationBannerSlot } from '@/components/alerts/NotificationBannerSl
  * - Redirects unauthenticated users to `/login`.
  * - Registers global keyboard shortcuts: Cmd+K and `/` (search), `?` (keyboard shortcuts); the
  *   single-key ones only while the user has not turned single-key shortcuts off (WCAG 2.1.4).
- * - Renders the desktop sidebar, mobile sidebar drawer, banners, header, and main content slot.
+ * - Renders the desktop sidebar, mobile sidebar drawer, banners, header, and main content slot
+ *   (or a chromeless shell when `embedMode !== 'none'`).
  *
  * @param children - The authenticated page content to render in the main slot.
  * @returns The full dashboard layout, a loading spinner, or `null` during redirect.
@@ -85,8 +86,8 @@ import { NotificationBannerSlot } from '@/components/alerts/NotificationBannerSl
 function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const router = useRouter()
   const pathname = usePathname()
-  const { isAuthenticated, isLoading: authLoading, user, logout } = useAuth()
-  const { setPathToLabelMap, setBranding, setAccentColor, setUserId, pageHeader } = useQContext()
+  const { isAuthenticated, isLoading: authLoading, user, logout, switchAccount, canSwitchAccount } = useAuth()
+  const { setPathToLabelMap, setBranding, setAccentColor, setUserId, pageHeader, embedMode, isEmbedded } = useQContext()
 
   // Mobile sidebar drawer state
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -291,11 +292,17 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   return (
     <HelpPanelProvider instance={metaData}>
     <SecuredDataProvider enabled={isAuthenticated}><AssistantProvider value={assistant}>
-    <div className="relative flex h-screen flex-col overflow-hidden bg-background" data-qqq-id="app-shell">
+    <div
+      className="relative flex h-screen flex-col overflow-hidden bg-background"
+      data-qqq-id="app-shell"
+      data-qqq-embed-mode={embedMode}
+    >
       <SecuredDataBannerSlot />
       {/* Top-of-site banner spans the whole window, above the sidebar */}
-      <BannerComponent banners={metaData?.branding?.banners} slot="QFMD_TOP_OF_SITE" className="border-x-0 border-t-0" />
-      <BrandedHeaderBar theme={theme} />
+      {!isEmbedded && (
+        <BannerComponent banners={metaData?.branding?.banners} slot="QFMD_TOP_OF_SITE" className="border-x-0 border-t-0" />
+      )}
+      {!isEmbedded && <BrandedHeaderBar theme={theme} />}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* Skip to main content — accessibility */}
         <a
@@ -307,67 +314,83 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
           Skip to main content
         </a>
 
-        {/* Desktop Sidebar */}
-        <Sidebar
-          routes={sidebarRoutes}
-          branding={metaData?.branding}
-          homePath={homePath}
-          showFavorites={isAuthenticated}
-          data-qqq-id="sidebar-container"
-        />
+        {!isEmbedded && (
+          <>
+            {/* Desktop Sidebar */}
+            <Sidebar
+              routes={sidebarRoutes}
+              branding={metaData?.branding}
+              homePath={homePath}
+              showFavorites={isAuthenticated}
+              data-qqq-id="sidebar-container"
+            />
 
-        {/* Mobile Sidebar Drawer */}
-        <Sidebar
-          routes={sidebarRoutes}
-          branding={metaData?.branding}
-          homePath={homePath}
-          showFavorites={isAuthenticated}
-          onSearchOpen={() => openSearch()}
-          open={sidebarOpen}
-          onClose={() => setSidebarOpen(false)}
-          returnFocusRef={menuButtonRef}
-          data-qqq-id="sidebar-mobile"
-        />
+            {/* Mobile Sidebar Drawer */}
+            <Sidebar
+              routes={sidebarRoutes}
+              branding={metaData?.branding}
+              homePath={homePath}
+              showFavorites={isAuthenticated}
+              onSearchOpen={() => openSearch()}
+              open={sidebarOpen}
+              onClose={() => setSidebarOpen(false)}
+              returnFocusRef={menuButtonRef}
+              data-qqq-id="sidebar-mobile"
+            />
+          </>
+        )}
 
         {/* Main content area (min-w-0: the docked assistant panel never pushes it wider than the window) */}
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
           {/* Header — breadcrumbs + search in one row */}
-          <Header
-            appName={metaData?.branding?.appName}
-            onMenuOpen={() => setSidebarOpen(true)}
-            menuOpen={sidebarOpen}
-            menuButtonRef={menuButtonRef}
-            onSearchOpen={() => openSearch()}
-            pathToLabelMap={pathToLabelMap}
-            ancestorAppMap={ancestorAppMap}
-            homePath={homePath}
-            assistantButton={<AssistantHeaderButton />}
-            notificationsButton={isAuthenticated && alertsInstalled ? <AlertsBell metaData={metaData} /> : null}
-            helpMenu={<HelpMenu onSearchHelp={() => openSearch(true)} onShortcuts={() => setHelpOpen(true)} />}
-            accountMenu={(
-              <AccountMenu
-                userName={user?.name}
-                userEmail={user?.email}
-                logout={logout}
-                compactItems={(close) => (
-                  <>
-                    {/* the compact header has no room for Help and Ask: they lead this menu (help stays in one place) */}
-                    <HelpMenuItems close={close} onSearchHelp={() => openSearch(true)} onShortcuts={() => setHelpOpen(true)} />
-                    {assistantEnabled && (
-                      <button type="button" role="menuitem" className={HEADER_MENU_ITEM_CLASS} data-qqq-id="menu-item-ask"
-                        onClick={() => close(toggleAssistant)}>
-                        <Sparkles className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                        Ask the assistant
-                      </button>
-                    )}
-                  </>
-                )}
-              />
-            )}
-          />
+          {!isEmbedded && (
+            <Header
+              appName={metaData?.branding?.appName}
+              onMenuOpen={() => setSidebarOpen(true)}
+              menuOpen={sidebarOpen}
+              menuButtonRef={menuButtonRef}
+              onSearchOpen={() => openSearch()}
+              pathToLabelMap={pathToLabelMap}
+              ancestorAppMap={ancestorAppMap}
+              homePath={homePath}
+              assistantButton={<AssistantHeaderButton />}
+              notificationsButton={isAuthenticated && alertsInstalled ? <AlertsBell metaData={metaData} /> : null}
+              helpMenu={<HelpMenu onSearchHelp={() => openSearch(true)} onShortcuts={() => setHelpOpen(true)} />}
+              accountMenu={(
+                <AccountMenu
+                  userName={user?.name}
+                  userEmail={user?.email}
+                  logout={logout}
+                  switchAccount={canSwitchAccount ? switchAccount : undefined}
+                  compactItems={(close) => (
+                    <>
+                      {/* the compact header has no room for Help and Ask: they lead this menu (help stays in one place) */}
+                      <HelpMenuItems close={close} onSearchHelp={() => openSearch(true)} onShortcuts={() => setHelpOpen(true)} />
+                      {assistantEnabled && (
+                        <button type="button" role="menuitem" className={HEADER_MENU_ITEM_CLASS} data-qqq-id="menu-item-ask"
+                          onClick={() => close(toggleAssistant)}>
+                          <Sparkles className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                          Ask the assistant
+                        </button>
+                      )}
+                    </>
+                  )}
+                />
+              )}
+            />
+          )}
 
           {/* Page content */}
-          <main className="relative flex-1 overflow-y-auto p-6 focus:outline-none" id="main-content" tabIndex={-1} data-qqq-id="main-content">
+          <main
+            className={
+              isEmbedded
+                ? 'relative flex-1 overflow-y-auto p-3 focus:outline-none'
+                : 'relative flex-1 overflow-y-auto p-6 focus:outline-none'
+            }
+            id="main-content"
+            tabIndex={-1}
+            data-qqq-id="main-content"
+          >
             {metaLoading ? (
               <div
                 className="flex items-center justify-center py-12"
@@ -382,7 +405,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 <BannerComponent banners={metaData?.branding?.banners} slot="QFMD_TOP_OF_BODY" className="mb-4 rounded-lg" />
                 <NotificationBannerSlot metaData={metaData} enabled={isAuthenticated} />
                 {children}
-                <CompanyFooter branding={metaData?.branding} />
+                {!isEmbedded && <CompanyFooter branding={metaData?.branding} />}
               </>
             )}
           </main>
