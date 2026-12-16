@@ -6,6 +6,7 @@ They do not assert that an application has enabled the optional extensions.
 
 | Document | Source | Operations |
 | --- | --- | --- |
+| `extensions/dashboards.json` | `qbit-dashboards/src/main/resources/openapi/qqq-v1/dashboards.yaml`, contract test checked on 2026-12-15 | 1 |
 | `extensions/scripting.json` | `qbit-scripting/middleware/src/main/resources/openapi/qqq-v1/scripting.yaml` | 14 |
 | `extensions/record-files-downloads.json` | `TrackedDownloadApi.register(QInstance)` extension `record-files-downloads`, generated with `UiApiContract.generateExtensionYaml(new MiddlewareVersionV1(), extension)` | 2 |
 

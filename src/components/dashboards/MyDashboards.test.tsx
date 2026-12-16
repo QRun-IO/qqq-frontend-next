@@ -1,0 +1,97 @@
+/*
+ * Copyright 2026 QRun.IO, Inc.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/** @file Exercise the workspace protocol at the user boundary. */
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import apiClient from '@/lib/api/client'
+import { MyDashboards } from './MyDashboards'
+
+vi.mock('@/lib/api/client', () => ({ default: { post: vi.fn() } }))
+vi.mock('@/lib/api/ui-api-extensions', () => ({
+  isUiApiExtensionAtLeast: async () => true,
+  UI_API_EXTENSION: { dashboards: 'dashboards' },
+}))
+
+describe('My Dashboards', () => {
+  it('uses the advertised actions, preserves the opaque revision and confirms before publication', async () => {
+    const post = vi.mocked(apiClient.post)
+    post
+      .mockResolvedValueOnce({
+        title: 'My Dashboards',
+        state: 'A',
+        actions: [],
+        cards: [{ title: 'Orders', kind: 'text', actions: [{ label: 'Open', id: 'open:x' }] }],
+      })
+      .mockResolvedValueOnce({
+        title: 'Orders',
+        state: 'B',
+        fields: [
+          { key: 'title', type: 'text', label: 'Title', value: '' },
+          {
+            key: 'kind',
+            type: 'choice',
+            label: 'Display',
+            value: 'kpi',
+            options: [{ label: 'KPI', value: 'kpi' }],
+          },
+        ],
+        actions: [{ label: 'Save draft', id: 'save' }],
+      })
+      .mockResolvedValueOnce({
+        title: 'Orders',
+        state: 'C',
+        cards: [{ title: 'Count', kind: 'kpi', columns: ['COUNT'], rows: [['34']] }],
+        actions: [{ id: 'publish', label: 'Publish', confirm: 'Publish this revision?' }],
+      })
+    render(<MyDashboards />)
+    fireEvent.click(await screen.findByText('Open'))
+    await screen.findByLabelText('Title')
+    expect(post.mock.calls[1]?.[1]).toEqual({ action: 'open:x', state: 'A', values: {} })
+    fireEvent.change(await screen.findByLabelText('Title'), { target: { value: 'Count' } })
+    fireEvent.click(screen.getByText('Save draft'))
+    expect(await screen.findByText('34')).toBeInTheDocument()
+    expect(post.mock.calls[2]?.[1]).toEqual({
+      action: 'save',
+      state: 'B',
+      values: { title: 'Count', kind: 'kpi' },
+    })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+    fireEvent.click(screen.getByText('Publish'))
+    expect(post).toHaveBeenCalledTimes(3)
+    post.mockRejectedValueOnce(new Error('Revision changed'))
+    fireEvent.click(screen.getByText('Publish'))
+    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument())
+    expect(post.mock.calls[3]?.[1]).toEqual({ action: 'publish', state: 'C', values: {} })
+    confirm.mockRestore()
+  })
+
+  it('discards stale card data when the server withdraws access', async () => {
+    vi.mocked(apiClient.post)
+      .mockResolvedValueOnce({
+        title: 'Restricted totals',
+        state: 'private',
+        actions: [{ id: 'refresh', label: 'Refresh' }],
+        cards: [{ title: 'Revenue', kind: 'kpi', rows: [['45']] }],
+      })
+      .mockRejectedValueOnce({ status: 404, message: 'Dashboard unavailable.' })
+    render(<MyDashboards />)
+    fireEvent.click(await screen.findByText('Refresh'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Dashboard unavailable.')
+    expect(screen.queryByText('Revenue')).not.toBeInTheDocument()
+    expect(screen.queryByText('45')).not.toBeInTheDocument()
+  })
+})
