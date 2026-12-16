@@ -126,7 +126,14 @@ export function buildBreadcrumbs(
     const library = { path: '/my-dashboards', label: 'My Dashboards' }
     const params = new URLSearchParams(search ?? '')
     const id = params.get('id')
-    return id ? [library, { path: library.path + '?' + params, label: 'Dashboard' }] : [library]
+    if (!id) return [library]
+    const board = new URLSearchParams({ id })
+    const scope = params.get('scope')
+    if (scope) board.set('scope',scope)
+    const trail = [library, { path: library.path + '?' + board, label: 'Dashboard' }]
+    const view = params.get('detail') ? 'Matching records' : params.get('view') === 'gallery' ? 'Widget gallery' : ''
+    if (view) trail.push({ path: library.path + '?' + params, label: view })
+    return trail
   }
   if (segments[0] !== 'app' || segments.length < 2) return []
 

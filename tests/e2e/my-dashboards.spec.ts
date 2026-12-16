@@ -191,7 +191,9 @@ for (const width of [390, 1440]) {
     await expect(result).toBeVisible()
     const destination = new URL((await result.getAttribute('href'))!, page.url())
     expect(destination.pathname.replace(/\/$/, '')).toBe('/app/orders')
-    const filter = JSON.parse(Buffer.from(destination.searchParams.get('filter')!, 'base64').toString())
+    const filter = JSON.parse(
+      Buffer.from(destination.searchParams.get('filter')!, 'base64').toString()
+    )
     expect(filter.criteria).toContainEqual({ fieldName: 'site', operator: 'EQUALS', values: ['B'] })
     await fits()
     await checkA11y(page)

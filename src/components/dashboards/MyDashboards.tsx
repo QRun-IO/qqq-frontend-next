@@ -16,6 +16,7 @@
 
 /** @file Responsive dashboard editor, library, gallery, sharing and published view. */
 'use client'
+import { useSearchParams } from 'next/navigation'
 import { BackLink } from '@/components/layout/BackLink'
 import { drillHref } from '@/lib/utils/data-analysis'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -77,33 +78,55 @@ export function MyDashboards() {
   const [origin, setOrigin] = useState('')
   const [returnPath, setReturnPath] = useState('/my-dashboards')
   const heading = useRef<HTMLHeadingElement>(null)
+  const search = useSearchParams()?.toString() ?? ''
+  const appliedSearch = useRef<string | null>(null)
   const pending = useRef<AbortController | null>(null)
   const submit = useCallback(
-    async (action: string, state: string, input: Record<string, string>) => {
+    async (action: string, state: string, input: Record<string, string>, destination = '') => {
       if (pending.current) return
       const request = new AbortController()
       pending.current = request
       setBusy(true)
       setError('')
       try {
-        const next = await dashboardStep(action, state, input, request.signal)
+        let next = await dashboardStep(action, state, input, request.signal)
         if (request.signal.aborted) return
-        setValues(
-          Object.fromEntries((next.fields ?? []).map((field) => [field.key, field.value ?? '']))
-        )
         const viewing = next.actions.some((a) => a.id === 'refresh' && a.label === 'Refresh')
         const library = next.actions.some((a) => a.id === 'search')
+        let path = ''
         if (viewing || library) {
-          const path = boardPath(next)
+          path = boardPath(next)
           setReturnPath(path)
           setOrigin(viewing ? next.title : '')
-          if (
-            window.location.pathname.replace(/\/$/, '') === '/my-dashboards' &&
-            window.location.pathname + window.location.search !== path
-          ) {
+          // Only reopen a gallery or a result explicitly offered on the newly authorized board.
+          if (viewing && destination) {
+            const offered =
+              destination === 'add'
+                ? next.actions.some((a) => a.id === 'add')
+                : destination.startsWith('detail:') &&
+                  next.cards?.some((c) => c.actions?.some((a) => a.id === destination))
+            if (offered) {
+              next = await dashboardStep(destination, next.state, {}, request.signal)
+              if (request.signal.aborted) return
+              path = ''
+            }
+          }
+        }
+        if (window.location.pathname.replace(/\/$/, '') === '/my-dashboards') {
+          const params = new URLSearchParams(window.location.search)
+          if (action === 'add' || action.startsWith('detail:')) {
+            if (action === 'add') params.set('view', 'gallery')
+            else params.set('detail', action.slice(7))
+            path = '/my-dashboards?' + params
+          }
+          if (path && window.location.pathname + window.location.search !== path) {
+            appliedSearch.current = path.split('?')[1] ?? ''
             window.history.pushState(null, '', path)
           }
         }
+        setValues(
+          Object.fromEntries((next.fields ?? []).map((field) => [field.key, field.value ?? '']))
+        )
         setScreen(next)
       } catch (e) {
         if (request.signal.aborted) return
@@ -122,22 +145,25 @@ export function MyDashboards() {
     []
   )
   useEffect(() => {
-    const restore = () => {
+    if (search === appliedSearch.current) return
+    appliedSearch.current = search
+    pending.current?.abort()
+    pending.current = null
+    const params = new URLSearchParams(search)
+    const id = params.get('id')
+    const scope = params.get('scope')
+    const detail = params.get('detail')
+    const destination = detail ? 'detail:' + detail : params.get('view') === 'gallery' ? 'add' : ''
+    void submit(id ? 'open:' + id : 'list', '', id && scope ? { scope } : {}, destination)
+  }, [submit, search])
+  useEffect(
+    () => () => {
+      appliedSearch.current = null
       pending.current?.abort()
       pending.current = null
-      const params = new URLSearchParams(window.location.search)
-      const id = params.get('id')
-      const scope = params.get('scope')
-      void submit(id ? 'open:' + id : 'list', '', id && scope ? { scope } : {})
-    }
-    restore()
-    window.addEventListener('popstate', restore)
-    return () => {
-      window.removeEventListener('popstate', restore)
-      pending.current?.abort()
-      pending.current = null
-    }
-  }, [submit])
+    },
+    []
+  )
   useEffect(() => {
     if (screen?.title) heading.current?.focus()
   }, [screen?.title])
@@ -351,6 +377,16 @@ export function MyDashboards() {
               <button type="submit" disabled={busy} className={buttonClass()}>
                 {filter.label}
               </button>
+              {board && field.value && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  className={buttonClass('secondary')}
+                  onClick={() => void submit(filter.id, screen?.state ?? '', { [field.key]: '' })}
+                >
+                  Clear
+                </button>
+              )}
             </form>
           )}
           {board && (
@@ -464,7 +500,12 @@ export function MyDashboards() {
         render={(meta, index) => {
           const card = cards[index]
           const href = drillHref(card.drill)
+          const detail = card.actions?.find((a) => a.id.startsWith('detail:'))
           const query = href && from ? href + from : undefined
+          const results =
+            !query && board && detail && screen?.dashboardId
+              ? returnPath + '&' + new URLSearchParams({ detail: detail.id.slice(7) })
+              : undefined
           const direct = (card.actions ?? []).filter((a) => !widgetEdit.has(a.id.split(':')[0]))
           const more = (card.actions ?? []).filter((a) => !direct.includes(a))
           return (
@@ -493,7 +534,7 @@ export function MyDashboards() {
                   {card.message}
                 </p>
               )}
-              <DashboardDisplay card={card} widgetName={meta.name} from={from} />
+              <DashboardDisplay card={card} widgetName={meta.name} from={from} results={results} />
             </WidgetBlock>
           )
         }}

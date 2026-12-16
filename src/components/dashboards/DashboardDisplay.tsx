@@ -171,16 +171,19 @@ function cellLink(card: DashboardCard, row: number, column: number, from: string
  * @param props.card - Authorized result with exact rows.
  * @param props.widgetName - Stable widget name within this view.
  * @param props.from - Encoded return navigation for the original dashboard.
+ * @param props.results - QQQ matching records for a metric without a native table query.
  * @returns A metric, chart or table.
  */
 export function DashboardDisplay({
   card,
   widgetName = 'dashboards',
   from = '',
+  results,
 }: {
   card: DashboardCard
   widgetName?: string
   from?: string
+  results?: string
 }) {
   const { rows = [], columns = [], kind, title } = card
   const metadata = { name: widgetName, label: title, gridColumns: card.width, hasPermission: true }
@@ -200,7 +203,7 @@ export function DashboardDisplay({
     return (
       <WidgetRenderer
         widgetMetaData={{ ...metadata, type: 'statistics' }}
-        data={{ count, countURL: href ? href + from : undefined }}
+        data={{ count, countURL: href ? href + from : results }}
       />
     )
   }
