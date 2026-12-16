@@ -128,6 +128,14 @@ export function RecordQuery({ tableName, tableMetaData: sourceTableMetaData, all
   const fromPath = searchParams.get('from')
   const fromLabel = searchParams.get('fromLabel')
   const safeFromPath = fromPath && isSafeRedirectPath(fromPath) ? fromPath : null
+  // A drill-down has two Back links. The record returns to this query, which
+  // keeps its own source and current filters. Direct table visits stay unchanged.
+  const recordLinkSearch = safeFromPath
+    ? '?' + new URLSearchParams({
+        from: pathname + listSearch(searchParams.toString()),
+        fromLabel: tableMetaData.label,
+      })
+    : ''
   const queryClient = useQueryClient()
   const quickSearchRef = useRef<HTMLInputElement>(null)
   const filterButtonRef = useRef<HTMLButtonElement>(null)
@@ -893,6 +901,7 @@ export function RecordQuery({ tableName, tableMetaData: sourceTableMetaData, all
         </div>
       ) : (
         <RecordQueryContent
+          recordLinkSearch={recordLinkSearch}
           allTables={allTables}
           tableName={tableName}
           tableMetaData={tableMetaData}

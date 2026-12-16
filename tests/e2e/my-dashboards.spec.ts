@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { checkA11y } from './a11y-helpers'
-import { setupApiMocks } from './api-mocks'
+import { METADATA, setupApiMocks } from './api-mocks'
 
 const workspace = '[data-qqq-id="my-dashboards"]'
 const endpoint = '**/qqq/v1/qbit/dashboards/workspace'
@@ -45,6 +45,37 @@ async function enableDashboards(page: Page) {
       },
     })
   )
+}
+
+for (const mode of ['grid', 'card', 'linked cell']) {
+  test(`record Back preserves the return link to the scoped dashboard from a ${mode}`, async ({ page }) => {
+    await enableDashboards(page)
+    if (mode === 'linked cell') {
+      const table = METADATA.tables.person
+      const id = { ...table.fields.id, adornments: [{ type: 'LINK', values: { toRecordFromTable: 'person' } }] }
+      await page.route('**/qqq/v1/metaData/table/person**', (route) =>
+        route.fulfill({ json: { ...table, fields: { ...table.fields, id } } })
+      )
+    }
+    const from = '/my-dashboards?id=board&scope=East'
+    const query = new URLSearchParams({ from, fromLabel: 'Regional dispatch', q: 'Alice' })
+    await page.goto(`/app/person?${query}`)
+    const dashboard = page.getByRole('link', { name: 'Back to Regional dispatch' })
+    await expect(dashboard).toHaveAttribute('href', from)
+    if (mode === 'card') {
+      await page.locator('[data-qqq-id="view-mode-card"]').click()
+      await page.locator('[data-qqq-id="record-card-1"]').press('Enter')
+    } else if (mode === 'linked cell') {
+      await page.locator('[data-qqq-id="grid-cell-link-id"]').filter({ hasText: /^1$/ }).click()
+    } else {
+      await page.locator('[data-qqq-id^="grid-row-"]').getByText('Alice', { exact: true }).click()
+    }
+    await page.getByRole('link', { name: 'Back to People' }).click()
+    await expect(dashboard).toHaveAttribute('href', from)
+    expect(new URL(page.url()).searchParams.get('q')).toBe('Alice')
+    await dashboard.click()
+    await expect(page).toHaveURL(from)
+  })
 }
 
 test('a viewer can read a long dashboard name on a phone and loses all card data on revocation', async ({

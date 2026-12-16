@@ -49,6 +49,8 @@ type ViewMode = 'grid' | 'card'
  * Props for the RecordQueryContent component.
  */
 export interface RecordQueryContentProps {
+  /** Encoded return route for records opened from this query. */
+  recordLinkSearch?: string
   /** The backend table name used in API calls and URL routing. */
   tableName: string
   /** Full table metadata from the QQQ backend. */
@@ -141,6 +143,7 @@ export interface RecordQueryContentProps {
  * @returns The rendered content area with data grid or card view and pagination.
  */
 export function RecordQueryContent({
+  recordLinkSearch,
   tableName,
   tableMetaData,
   allTables = {},
@@ -264,6 +267,7 @@ export function RecordQueryContent({
             {/* DataGrid: shown when viewMode is 'grid' */}
             {viewMode === 'grid' && (
               <DataGrid
+                recordLinkSearch={recordLinkSearch}
                 tableName={tableName}
                 tableMetaData={tableMetaData}
                 records={records}
@@ -295,6 +299,7 @@ export function RecordQueryContent({
             {viewMode === 'card' && (
               <div className="p-3">
                 <RecordCardView
+                  recordLinkSearch={recordLinkSearch}
                   tableName={tableName}
                   tableMetaData={tableMetaData}
                   records={records}

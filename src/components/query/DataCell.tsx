@@ -39,6 +39,8 @@ import { MetadataIcon } from '@/components/layout/MetadataIcon'
  * Props for the DataCell component.
  */
 interface DataCellProps {
+  /** Encoded return route for internal record links only. */
+  recordLinkSearch?: string
   /** Metadata for the field this cell represents, including type and adornments. */
   tableMetaData?: QTableMetaData
   field: QFieldMetaData
@@ -63,7 +65,7 @@ interface DataCellProps {
  * @param props - Component properties.
  * @returns The rendered cell element.
  */
-export function DataCell({ field, value, displayValue, record, tableMetaData, joinTableName }: DataCellProps) {
+export function DataCell({ field, value, displayValue, record, tableMetaData, joinTableName, recordLinkSearch = '' }: DataCellProps) {
   if (isRestricted(field)) return <RestrictedValue field={field} record={{ ...record, values: { ...record.values, [field.name]: value }, displayValues: { ...record.displayValues, [field.name]: displayValue ?? String(value ?? '') } }} table={tableMetaData} />
   const display = displayValue ?? (value != null ? String(value) : '')
 
@@ -79,7 +81,7 @@ export function DataCell({ field, value, displayValue, record, tableMetaData, jo
         if (target?.kind === 'record') {
           return (
             <Link
-              href={`/app/${encodeURIComponent(target.tableName)}/${encodeURIComponent(target.primaryKey)}`}
+              href={`/app/${encodeURIComponent(target.tableName)}/${encodeURIComponent(target.primaryKey)}${recordLinkSearch}`}
               className="text-primary underline hover:text-primary/90"
               data-qqq-id={`grid-cell-link-${field.name}`}
               onClick={(e) => e.stopPropagation()}

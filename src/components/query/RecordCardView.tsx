@@ -39,6 +39,8 @@ import { storedRecordVariantJson } from '@/lib/utils/table-variant'
 import { DataCell } from './DataCell'
 
 interface RecordCardViewProps {
+  /** Encoded return route for card and linked-field navigation. */
+  recordLinkSearch?: string
   tableName: string
   tableMetaData: QTableMetaData
   records: QRecord[]
@@ -67,6 +69,7 @@ const MAX_VISIBLE_FIELDS = 5
  *   records are present.
  */
 export function RecordCardView({
+  recordLinkSearch = '',
   tableName,
   tableMetaData,
   records,
@@ -104,10 +107,10 @@ export function RecordCardView({
       const pk = tableMetaData.primaryKeyField
       const id = record.values[pk]
       if (id != null) {
-        router.push(`/app/${tableName}/${id}`)
+        router.push(`/app/${encodeURIComponent(tableName)}/${encodeURIComponent(String(id))}${recordLinkSearch}`)
       }
     },
-    [router, tableName, tableMetaData.primaryKeyField]
+    [router, tableName, tableMetaData.primaryKeyField, recordLinkSearch]
   )
 
   const handleSelectionToggle = useCallback(
@@ -244,7 +247,7 @@ export function RecordCardView({
                       </dt>
                       <dd className="min-w-0 break-words text-card-foreground">
                         {/* Formatted exactly like the grid cell (dates, money, possible-value links) */}
-                        <DataCell tableMetaData={tableMetaData} field={field} value={record.values[field.name]} displayValue={record.displayValues?.[field.name]} record={record} />
+                        <DataCell recordLinkSearch={recordLinkSearch} tableMetaData={tableMetaData} field={field} value={record.values[field.name]} displayValue={record.displayValues?.[field.name]} record={record} />
                       </dd>
                     </div>
                   )
