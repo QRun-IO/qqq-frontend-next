@@ -71,6 +71,7 @@ import { DynamicFormWidget } from './DynamicFormWidget'
 import { ScriptViewerWidget } from './ScriptViewerWidget'
 import { EsbOverviewWidget } from './EsbOverviewWidget'
 
+const AnalyticalResult = lazy(() => import('./AnalyticalResult').then((m) => ({ default: m.AnalyticalResult })))
 const QqqChartWidget = lazy(() => import('./QqqChartWidget').then((m) => ({ default: m.QqqChartWidget })))
 const BarChartWidget = lazy(() => import('./BarChartWidget').then((m) => ({ default: m.BarChartWidget })))
 const LineChartWidget = lazy(() => import('./LineChartWidget').then((m) => ({ default: m.LineChartWidget })))
@@ -159,6 +160,16 @@ export function WidgetRenderer({ widgetMetaData, data, recordContext, formContex
   switch (resolvedType) {
     case 'QQQ_TOOLS':
       return <Suspense fallback={SetupFallback}><ToolsWidget data={data} /></Suspense>
+    case 'analyticalResult': {
+      const { kind, columns, rows } = data
+      if (typeof kind !== 'string' || !Array.isArray(columns) || !columns.every(c => typeof c === 'string') ||
+        !Array.isArray(rows) || !rows.every(row => Array.isArray(row) && row.every(cell => typeof cell === 'string'))) return null
+      return (
+        <Suspense fallback={ChartFallback}>
+          <AnalyticalResult widgetName={name} card={{ title: widgetMetaData.label ?? name, kind, columns, rows }} />
+        </Suspense>
+      )
+    }
     case 'statistics':
       return 'count' in data
         ? <QqqStatisticsWidget {...common} data={data} />

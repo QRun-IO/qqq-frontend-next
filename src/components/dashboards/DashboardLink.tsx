@@ -25,7 +25,8 @@ import { UI_API_EXTENSION, useUiApiExtensionInstalled } from '@/lib/api/ui-api-e
  */
 export default function DashboardLink({ pathname }: { pathname: string }) {
   if (!useUiApiExtensionInstalled(UI_API_EXTENSION.dashboards)) return null
-  const active = pathname.replace(/\/$/, '') === '/my-dashboards'
+  const active =
+    pathname.replace(/\/$/, '') === '/my-dashboards' || /^\/app\/myDashboard(?:\/|$)/.test(pathname)
   return (
     <Link
       href="/my-dashboards/"

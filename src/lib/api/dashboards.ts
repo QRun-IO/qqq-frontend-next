@@ -15,7 +15,7 @@
  */
 
 /** @file My Dashboards extension, version 1. State is opaque and belongs to one screen. */
-import type { DataAnalysisDrillV1 } from '@/types/data-analysis'
+import type { AnalyticalResultData } from '@/components/widgets/AnalyticalResult'
 import apiClient from './client'
 import { UI_API_EXTENSION, isUiApiExtensionAtLeast } from './ui-api-extensions'
 
@@ -27,19 +27,15 @@ export interface DashboardAction {
   confirm?: string
 }
 
-export interface DashboardCard {
-  drill?: NonNullable<DataAnalysisDrillV1> & { rowField?: string; columnField?: string }
-  title: string
+export interface DashboardCard extends AnalyticalResultData {
   subtitle?: string
   message?: string
-  kind: string
-  width?: number
-  rows?: string[][]
-  columns?: string[]
+  controlApplied?: boolean
   actions?: DashboardAction[]
 }
 
-interface DashboardField {
+export interface DashboardField {
+  fieldType?: string
   key: string
   label: string
   type: string
@@ -49,6 +45,8 @@ interface DashboardField {
 }
 
 export interface DashboardScreen {
+  view?: string
+  asOf?: string
   dashboardId?: string
   title: string
   subtitle?: string
@@ -115,7 +113,7 @@ function validScreen(value: unknown): value is DashboardScreen {
     !record(value) ||
     typeof value.state !== 'string' ||
     typeof value.title !== 'string' ||
-    !optionalStrings(value, 'subtitle', 'message', 'dashboardId') ||
+    !optionalStrings(value, 'subtitle', 'message', 'dashboardId', 'view', 'asOf') ||
     !actions(value.actions)
   )
     return false
@@ -129,7 +127,7 @@ function validScreen(value: unknown): value is DashboardScreen {
         typeof field.key === 'string' &&
         typeof field.label === 'string' &&
         typeof field.type === 'string' &&
-        optionalStrings(field, 'value') &&
+        optionalStrings(field, 'value', 'fieldType') &&
         (field.required === undefined || typeof field.required === 'boolean') &&
         (field.options === undefined
           ? field.type !== 'choice'
@@ -148,6 +146,7 @@ function validScreen(value: unknown): value is DashboardScreen {
         typeof card.title === 'string' &&
         typeof card.kind === 'string' &&
         optionalStrings(card, 'subtitle', 'message') &&
+        (card.controlApplied === undefined || typeof card.controlApplied === 'boolean') &&
         (card.drill === undefined ||
           (record(card.drill) &&
             typeof card.drill.tableName === 'string' &&

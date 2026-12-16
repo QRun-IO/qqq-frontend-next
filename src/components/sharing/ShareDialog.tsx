@@ -29,7 +29,8 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { useForm, useWatch } from 'react-hook-form'
-import { Loader2, Trash2, UserPlus, X } from 'lucide-react'
+import { ShareGrantForm } from './ShareGrantForm'
+import { Trash2, UserPlus, X } from 'lucide-react'
 
 import type { QRecord, QTableMetaData } from '@/types'
 import {
@@ -190,9 +191,8 @@ export function ShareDialog({ tableMetaData, record, sharing, onClose }: ShareDi
             {!error && status && <p role="status" className="text-muted-foreground" data-qqq-id="share-status">{status}</p>}
           </div>
 
-          <div className="mt-2 flex flex-wrap items-end gap-3">
-            <div className="min-w-[12rem] flex-1">
-              {sharing.audiencePossibleValueSourceName && (
+          <ShareGrantForm
+            recipient={sharing.audiencePossibleValueSourceName && (
                 <PossibleValueSelect
                   id="share-audience"
                   label="User or Group"
@@ -205,32 +205,16 @@ export function ShareDialog({ tableMetaData, record, sharing, onClose }: ShareDi
                   placeholder="Select a user or group"
                   data-qqq-id="share-audience"
                 />
-              )}
-            </div>
-            <div className="space-y-1">
-              <label htmlFor="share-scope" className="block text-sm font-medium text-foreground">Scope</label>
-              <select
-                id="share-scope"
-                value={scope}
-                onChange={(event) => setScope(event.target.value as ShareScope)}
-                disabled={busy}
-                className="rounded-md border border-input bg-background px-3 py-2 text-sm pointer-coarse:h-11"
-                data-qqq-id="share-scope"
-              >
-                {SCOPES.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
-              </select>
-            </div>
-            <button
-              type="button"
-              onClick={handleShare}
-              disabled={busy || !splitAudienceOption(audience) || (tableMetaData.clientCapabilities !== undefined && !tableMetaData.clientCapabilities.sharing?.insertProcessName)}
-              className="inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
-              data-qqq-id="button-share-save"
-            >
-              {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-              Share
-            </button>
-          </div>
+            )}
+            scopeLabel="Scope"
+            scope={scope}
+            options={SCOPES.map(({ id, label }) => ({ value: id, label }))}
+            onScopeChange={(value) => setScope(value as ShareScope)}
+            busy={busy}
+            disabled={!splitAudienceOption(audience) || (tableMetaData.clientCapabilities !== undefined && !tableMetaData.clientCapabilities.sharing?.insertProcessName)}
+            submitLabel="Share"
+            onGrant={handleShare}
+          />
 
           <section className="mt-6" aria-labelledby="current-shares-heading">
             <h3 id="current-shares-heading" className="text-sm font-semibold text-foreground">

@@ -21,6 +21,36 @@ type Exchange = {
   status: number
 }
 
+test('the local QBit example uses the native library and returns from records to the applied selection', async ({
+  page,
+}) => {
+  const id = process.env.QQQ_DASHBOARD_DEMO_ID
+  test.skip(!id, 'Set QQQ_DASHBOARD_DEMO_ID for the disposable Regional dispatch host.')
+  await page.goto('/my-dashboards/')
+  await expect(page).toHaveURL(/\/app\/myDashboard\/?(?:\?|$)/)
+  await expect(page.getByText('Regional dispatch', { exact: true }).first()).toBeVisible()
+  await page.locator(`a[href*="my-dashboards?id=${id}"]`).first().click()
+  await expect(page).toHaveURL(new RegExp('my-dashboards/?\\?id=' + id))
+  const region = page.getByRole('combobox', { name: 'Region' })
+  await expect(region.locator('option')).toHaveText(['All', 'East', 'West'])
+  await region.selectOption('West')
+  await page.getByRole('button', { name: 'Apply filter' }).click()
+  await expect(page.getByText('Region filter does not apply')).toHaveCount(2)
+  await page
+    .getByRole('link', { name: /2,?002/ })
+    .first()
+    .click()
+  const rows = page.locator('[data-qqq-id^="grid-row-"]')
+  await expect(rows).toHaveCount(24)
+  await rows.first().getByText('West', { exact: true }).click()
+  await page.getByRole('link', { name: 'Back to Shipments' }).click()
+  await page.getByRole('link', { name: 'Back to Regional dispatch' }).click()
+  await expect(region).toHaveValue('West')
+  await page.getByRole('button', { name: 'Clear', exact: true }).click()
+  await expect(region).toHaveValue('')
+  await expect(page.getByRole('link', { name: /4,?340/ }).first()).toBeVisible()
+})
+
 test('no personal dashboard navigation or API call without the extension', async ({ page }) => {
   await setupApiMocks(page)
   const calls: string[] = []
@@ -48,11 +78,16 @@ async function enableDashboards(page: Page) {
 }
 
 for (const mode of ['grid', 'card', 'linked cell']) {
-  test(`record Back preserves the return link to the scoped dashboard from a ${mode}`, async ({ page }) => {
+  test(`record Back preserves the return link to the scoped dashboard from a ${mode}`, async ({
+    page,
+  }) => {
     await enableDashboards(page)
     if (mode === 'linked cell') {
       const table = METADATA.tables.person
-      const id = { ...table.fields.id, adornments: [{ type: 'LINK', values: { toRecordFromTable: 'person' } }] }
+      const id = {
+        ...table.fields.id,
+        adornments: [{ type: 'LINK', values: { toRecordFromTable: 'person' } }],
+      }
       await page.route('**/qqq/v1/metaData/table/person**', (route) =>
         route.fulfill({ json: { ...table, fields: { ...table.fields, id } } })
       )

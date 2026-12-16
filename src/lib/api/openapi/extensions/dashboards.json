@@ -78,6 +78,9 @@
             },
             "type": "array"
           },
+          "controlApplied": {
+            "type": "boolean"
+          },
           "drill": {
             "$ref": "#/components/schemas/DashboardsDrillV1"
           },
@@ -127,6 +130,9 @@
       },
       "DashboardsFieldV1": {
         "properties": {
+          "fieldType": {
+            "type": "string"
+          },
           "key": {
             "type": "string"
           },
@@ -187,6 +193,9 @@
             },
             "type": "array"
           },
+          "asOf": {
+            "type": "string"
+          },
           "cards": {
             "items": {
               "$ref": "#/components/schemas/DashboardsCardV1"
@@ -212,6 +221,9 @@
             "type": "string"
           },
           "title": {
+            "type": "string"
+          },
+          "view": {
             "type": "string"
           }
         },

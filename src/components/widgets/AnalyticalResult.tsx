@@ -38,7 +38,17 @@ import { DEFAULT_COLORS as colors } from '@/lib/utils/chart-colors'
 import { WidgetRenderer } from '@/components/widgets/WidgetRenderer'
 import { drillHref } from '@/lib/utils/data-analysis'
 import type { QqqChartPayload } from '@/components/widgets/widget-types'
-import type { DashboardCard } from '@/lib/api/dashboards'
+import type { DataAnalysisDrillV1 } from '@/types/data-analysis'
+
+/** An authorized analytical result for a process, record, or application widget. */
+export interface AnalyticalResultData {
+  title: string
+  kind: string
+  width?: number
+  columns?: string[]
+  rows?: string[][]
+  drill?: NonNullable<DataAnalysisDrillV1> & { rowField?: string; columnField?: string }
+}
 
 const widgetTypes = new Map([
   ['bar', 'barChart'],
@@ -61,7 +71,7 @@ const widgetTypes = new Map([
  * @param card - Authorized server result.
  * @returns A QQQ widget type.
  */
-export function dashboardWidgetType(card: DashboardCard) {
+export function analyticalWidgetType(card: AnalyticalResultData) {
   if (card.kind === 'kpi' || (card.kind === 'summary' && card.columns?.length === 1))
     return 'statistics'
   if (['table', 'pivot', 'summary'].includes(card.kind)) return 'table'
@@ -134,10 +144,10 @@ function RelationshipGraph({ rows }: { rows: string[][] }) {
  * @param card - A grouped server result and its native QQQ table query.
  * @param row - Data row offset.
  * @param column - Data column offset, including the leading label.
- * @param from - Encoded return navigation for the original dashboard.
+ * @param from - Encoded return navigation for the originating view.
  * @returns The exact query link when the group can be expressed without losing scope.
  */
-function cellLink(card: DashboardCard, row: number, column: number, from: string) {
+function cellLink(card: AnalyticalResultData, row: number, column: number, from: string) {
   const { drill, rows, columns } = card
   if (
     !drill?.rowField ||
@@ -170,17 +180,17 @@ function cellLink(card: DashboardCard, row: number, column: number, from: string
  * @param props - Server-selected grouping and exact display values.
  * @param props.card - Authorized result with exact rows.
  * @param props.widgetName - Stable widget name within this view.
- * @param props.from - Encoded return navigation for the original dashboard.
+ * @param props.from - Encoded return navigation for the originating view.
  * @param props.results - QQQ matching records for a metric without a native table query.
  * @returns A metric, chart or table.
  */
-export function DashboardDisplay({
+export function AnalyticalResult({
   card,
-  widgetName = 'dashboards',
+  widgetName = 'analysis',
   from = '',
   results,
 }: {
-  card: DashboardCard
+  card: AnalyticalResultData
   widgetName?: string
   from?: string
   results?: string
@@ -195,7 +205,7 @@ export function DashboardDisplay({
       />
     )
   if (!rows.length) return null
-  if (dashboardWidgetType(card) === 'statistics') {
+  if (analyticalWidgetType(card) === 'statistics') {
     const value = rows[0]?.[0] ?? ''
     const count =
       Number.isSafeInteger(Number(value)) && String(Number(value)) === value ? Number(value) : value

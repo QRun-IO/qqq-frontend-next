@@ -22,7 +22,7 @@ import { server as mockServer } from '@/mocks/node'
 import { expect, it, vi } from 'vitest'
 import apiClient from '@/lib/api/client'
 import { dashboardStep, type DashboardCard } from '@/lib/api/dashboards'
-import { DashboardDisplay } from './DashboardDisplay'
+import { AnalyticalResult } from '@/components/widgets/AnalyticalResult'
 import { MyDashboards } from './MyDashboards'
 
 vi.mock('next/navigation', () => ({
@@ -80,6 +80,7 @@ it.runIf(server)(
       )
       expect(await screen.findByRole('heading', { name: 'Operations' })).toBeInTheDocument()
       await click('Done')
+      await click('Edit dashboard')
       await click('Review and publish')
       expect(await screen.findByText(/1 user grants and 1 role grants/)).toBeInTheDocument()
       await click('Publish')
@@ -111,7 +112,7 @@ it.runIf(server)(
       for (const { values, expected } of cases) {
         const preview = await dashboardStep('preview', form.state, values, signal)
         expect(preview.cards).toEqual([expected])
-        const display = render(<DashboardDisplay card={preview.cards![0]} />)
+        const display = render(<AnalyticalResult card={preview.cards![0]} />)
         for (const row of expected.rows!) {
           for (const cell of row)
             expect(display.container.textContent, expected.kind).toContain(cell)

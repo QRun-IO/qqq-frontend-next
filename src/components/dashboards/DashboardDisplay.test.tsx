@@ -18,13 +18,29 @@
 import { render, screen, within, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { deserializeFilter } from '@/lib/utils/filter-utils'
-import { DashboardDisplay } from './DashboardDisplay'
+import { WidgetRenderer } from '@/components/widgets/WidgetRenderer'
+import { AnalyticalResult } from '@/components/widgets/AnalyticalResult'
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
   usePathname: () => '/my-dashboards',
   useSearchParams: () => new URLSearchParams(),
 }))
+
+it('renders the same result from ordinary QQQ widget metadata without a workspace', async () => {
+  render(
+    <WidgetRenderer
+      widgetMetaData={{
+        name: 'orders',
+        label: 'Orders',
+        type: 'analyticalResult',
+        hasPermission: true,
+      }}
+      data={{ kind: 'table', columns: ['Region', 'Total'], rows: [['West', '2002']] }}
+    />
+  )
+  expect(await screen.findByText('2002')).toBeVisible()
+})
 
 it('links metrics, pivot cells and totals to the original scoped QQQ query', async () => {
   const drill = {
@@ -33,7 +49,7 @@ it('links metrics, pivot cells and totals to the original scoped QQQ query', asy
   }
   const from = '&' + new URLSearchParams({ from: '/my-dashboards?id=board&scope=East' })
   const { rerender } = render(
-    <DashboardDisplay from={from} card={{ title: 'Count', kind: 'kpi', rows: [['2338']], drill }} />
+    <AnalyticalResult from={from} card={{ title: 'Count', kind: 'kpi', rows: [['2338']], drill }} />
   )
   const target = (name: string) => {
     const url = new URL(
@@ -51,7 +67,7 @@ it('links metrics, pivot cells and totals to the original scoped QQQ query', asy
   await screen.findByRole('link', { name: '2,338' })
   expect(target('2,338')).toEqual(base)
   rerender(
-    <DashboardDisplay
+    <AnalyticalResult
       from={from}
       card={{
         title: 'Volume',
@@ -75,7 +91,7 @@ it('links metrics, pivot cells and totals to the original scoped QQQ query', asy
 
 it('uses the Next UI chart renderer and keeps exact decimal strings', async () => {
   render(
-    <DashboardDisplay
+    <AnalyticalResult
       card={{
         title: 'Volumes',
         kind: 'bar',
@@ -87,13 +103,13 @@ it('uses the Next UI chart renderer and keeps exact decimal strings', async () =
   await screen.findByText('0.0100')
   expect(await screen.findByText('Chart data')).toBeInTheDocument()
   await waitFor(() =>
-    expect(document.querySelector('[data-qqq-id="chart-bar-dashboards"]')).toBeInTheDocument()
+    expect(document.querySelector('[data-qqq-id="chart-bar-analysis"]')).toBeInTheDocument()
   )
 })
 
 it('uses plain QQQ table cells even for strings that look like html', () => {
   const view = render(
-    <DashboardDisplay
+    <AnalyticalResult
       card={{ title: 'Locations', kind: 'table', columns: ['Location'], rows: [['<b>East</b>']] }}
     />
   )
@@ -103,7 +119,7 @@ it('uses plain QQQ table cells even for strings that look like html', () => {
 
 it('names both ends of each relationship and exposes the exact weights', () => {
   render(
-    <DashboardDisplay
+    <AnalyticalResult
       card={{
         kind: 'graph',
         title: 'Routes',
@@ -130,16 +146,16 @@ it('keeps all groups in summaries and renders unknown displays as tables', () =>
       ['West', '31'],
     ],
   }
-  const view = render(<DashboardDisplay card={{ ...data, kind: 'summary' }} />)
+  const view = render(<AnalyticalResult card={{ ...data, kind: 'summary' }} />)
   expect(screen.getByText('West')).toBeInTheDocument()
-  view.rerender(<DashboardDisplay card={{ ...data, kind: 'future' }} />)
+  view.rerender(<AnalyticalResult card={{ ...data, kind: 'future' }} />)
   expect(screen.getByRole('table', { name: 'Orders' })).toBeInTheDocument()
   expect(screen.getByText('31')).toBeInTheDocument()
 })
 
 it('does not coerce suppressed measures to zero', () => {
   render(
-    <DashboardDisplay
+    <AnalyticalResult
       card={{
         kind: 'bar',
         title: 'Counts',
@@ -156,7 +172,7 @@ it.each(['progress', 'gauge', 'bullet', 'change'])(
   'keeps the exact %s comparison available',
   (kind) => {
     render(
-      <DashboardDisplay
+      <AnalyticalResult
         card={{
           kind,
           title: 'Delivery',
@@ -176,7 +192,7 @@ it.each(['stacked', 'percent', 'grouped', 'stackedArea', 'combo', 'multiples', '
   'keeps missing values out of %s charts',
   (kind) => {
     render(
-      <DashboardDisplay
+      <AnalyticalResult
         card={{
           kind,
           title: 'Coverage',
@@ -195,7 +211,7 @@ it.each(['stacked', 'percent', 'grouped', 'stackedArea', 'combo', 'multiples', '
 
 it('exposes quartiles and sample size for a constant distribution', () => {
   render(
-    <DashboardDisplay
+    <AnalyticalResult
       card={{
         kind: 'box',
         title: 'Weight',

@@ -17,13 +17,24 @@
 /** @file Responsive dashboard editor, library, gallery, sharing and published view. */
 'use client'
 import { useSearchParams } from 'next/navigation'
+import { ShareGrantForm } from '@/components/sharing/ShareGrantForm'
+import { MetadataInput } from '@/components/forms/MetadataInput'
 import { BackLink } from '@/components/layout/BackLink'
 import { drillHref } from '@/lib/utils/data-analysis'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { dashboardStep, type DashboardScreen, type DashboardAction } from '@/lib/api/dashboards'
 import { getErrorMessage, getErrorStatusCode } from '@/lib/utils/error-utils'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { Ellipsis, LayoutDashboard, Plus, RefreshCw, Share2, Search } from 'lucide-react'
+import {
+  Eye,
+  Pencil,
+  Ellipsis,
+  LayoutDashboard,
+  Plus,
+  RefreshCw,
+  Share2,
+  Search,
+} from 'lucide-react'
 import { AppWidgetGrid } from '@/components/widgets/WidgetGrid'
 import { WidgetBlock } from '@/components/widgets/WidgetBlock'
 import {
@@ -34,16 +45,14 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import {
   ALERT_CLASS,
   CARD_CLASS,
-  INPUT_CLASS,
   LABEL_CLASS,
   MENU_CONTENT_CLASS,
   MENU_ITEM_CLASS,
-  SELECT_CLASS,
   buttonClass,
   iconButtonClass,
 } from '@/components/ui/controls'
 import { cn } from '@/lib/utils/cn'
-import { DashboardDisplay, dashboardWidgetType } from './DashboardDisplay'
+import { AnalyticalResult, analyticalWidgetType } from '@/components/widgets/AnalyticalResult'
 
 const icons = {
   add: Plus,
@@ -54,6 +63,19 @@ const icons = {
 }
 const secondary = new Set(['rename', 'history', 'copy', 'delete'])
 const widgetEdit = new Set(['edit', 'duplicate', 'up', 'down', 'remove'])
+
+/** Identify the semantic page without depending on translated labels.
+ * @param screen - Current process result, including older v1 servers.
+ * @returns Whether this is a dashboard result.
+ */
+function isBoard(screen: DashboardScreen) {
+  return screen.view
+    ? screen.view === 'board'
+    : screen.actions.some((a) => a.id === 'refresh') &&
+        ((screen.actions.length === 1 && !!screen.cards?.length) ||
+          screen.actions.some((a) => a.id === 'list') ||
+          screen.actions.some((a) => a.id === 'add' || a.id === 'filter' || a.id === 'copy'))
+}
 
 /** Use the applied filter, never an unsaved change in the search field.
  * @param screen - Server response for the current board.
@@ -68,9 +90,12 @@ function boardPath(screen: DashboardScreen) {
 }
 
 /** Renders only actions supplied for the current principal and revision.
+ * @param props - Optional native library route for hosts with a My Dashboards table.
+ * @param props.libraryHref - The host table query.
  * @returns The current workspace screen.
  */
-export function MyDashboards() {
+export function MyDashboards({ libraryHref }: { libraryHref?: string } = {}) {
+  const [editing, setEditing] = useState(false)
   const [screen, setScreen] = useState<DashboardScreen>()
   const [values, setValues] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
@@ -91,7 +116,16 @@ export function MyDashboards() {
       try {
         let next = await dashboardStep(action, state, input, request.signal)
         if (request.signal.aborted) return
-        const viewing = next.actions.some((a) => a.id === 'refresh' && a.label === 'Refresh')
+        const viewing = isBoard(next)
+        if (
+          action.startsWith('open:') ||
+          action.startsWith('go:') ||
+          action === 'list' ||
+          action === 'publish'
+        )
+          setEditing(false)
+        if (action === 'add' || action === 'create' || action === 'save' || destination === 'add')
+          setEditing(true)
         const library = next.actions.some((a) => a.id === 'search')
         let path = ''
         if (viewing || library) {
@@ -167,7 +201,7 @@ export function MyDashboards() {
   useEffect(() => {
     if (screen?.title) heading.current?.focus()
   }, [screen?.title])
-  const board = screen?.actions.some((a) => a.id === 'refresh' && a.label === 'Refresh')
+  const board = !!screen && isBoard(screen)
   const dirty = screen?.fields?.some((field) => (values[field.key] ?? '') !== (field.value ?? ''))
   const [confirmation, setConfirmation] = useState<DashboardAction>()
   const [automatic, setAutomatic] = useState(false)
@@ -177,7 +211,9 @@ export function MyDashboards() {
       setAutomatic(false)
       return
     }
-    setLastRefresh(new Date())
+    setLastRefresh(
+      screen?.asOf && Number.isFinite(Date.parse(screen.asOf)) ? new Date(screen.asOf) : new Date()
+    )
   }, [screen, board])
   useEffect(() => {
     if (!board || !screen || dirty || busy || error || confirmation) return
@@ -271,8 +307,15 @@ export function MyDashboards() {
     )
   const actions = screen?.actions ?? []
   const cards = screen?.cards ?? []
+  const recipient = screen?.fields?.find((f) => f.key === 'audience')
+  const access = screen?.fields?.find((f) => f.key === 'scope')
+  const grant = recipient && access?.options && actions.find((a) => a.id.startsWith('grant:'))
   const library = actions.some((action) => action.id === 'search')
   const toolbar = board || library
+  const canEdit = board && actions.some((a) => a.id === 'add')
+  const reading = !!screen?.view && board && !editing && cards.length > 0
+  const affected = cards.filter((c) => c.controlApplied).length
+  const active = screen?.fields?.find((f) => f.key === 'scope')
   const filter = actions.find((action) => action.id === (board ? 'filter' : 'search'))
   const field = toolbar ? screen?.fields?.[0] : undefined
   const from =
@@ -281,12 +324,14 @@ export function MyDashboards() {
       : ''
   const back = board
     ? actions.find((a) => a.id === 'list')
-    : actions.find((a) => a.id === 'refresh' && (a.label === 'Back' || a.label === 'Cancel'))
+    : screen?.view === 'sharing' || actions.some((a) => a.id.startsWith('audience:'))
+      ? undefined
+      : actions.find((a) => a.id === 'refresh')
   const items = cards.map((card, index) => ({
     name: 'dashboards-' + index,
     label: card.title,
     gridColumns: library ? 4 : (card.width ?? 12),
-    type: dashboardWidgetType(card),
+    type: analyticalWidgetType(card),
     hasPermission: true,
   }))
   return (
@@ -297,9 +342,9 @@ export function MyDashboards() {
     >
       {back && (
         <BackLink
-          href={board ? '/my-dashboards' : returnPath}
+          href={board ? (libraryHref ?? '/my-dashboards') : returnPath}
           label={board ? 'My Dashboards' : origin || 'dashboard'}
-          onNavigate={() => run(back)}
+          onNavigate={board && libraryHref ? undefined : () => run(back)}
         />
       )}
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -326,9 +371,25 @@ export function MyDashboards() {
         </div>
         {toolbar && (
           <div className="flex flex-wrap items-center gap-2">
+            {canEdit && screen?.view && cards.length > 0 && (
+              <button
+                className={buttonClass(reading ? 'primary' : 'secondary')}
+                disabled={busy}
+                type="button"
+                onClick={() => setEditing(!editing)}
+              >
+                {reading ? (
+                  <Pencil aria-hidden className="h-4 w-4" />
+                ) : (
+                  <Eye aria-hidden className="h-4 w-4" />
+                )}
+                {reading ? 'Edit dashboard' : 'Preview'}
+              </button>
+            )}
             {actions
               .filter(
                 (a) =>
+                  !(reading && (a.id === 'add' || a.id === 'review')) &&
                   a !== filter &&
                   a !== back &&
                   a.id !== 'refresh' &&
@@ -338,7 +399,9 @@ export function MyDashboards() {
             {board &&
               menu(
                 'Dashboard actions',
-                actions.filter((a) => secondary.has(a.id))
+                actions.filter(
+                  (a) => secondary.has(a.id) && (!reading || a.id === 'copy' || a.id === 'history')
+                )
               )}
           </div>
         )}
@@ -365,14 +428,16 @@ export function MyDashboards() {
                 run(filter)
               }}
             >
-              <input
-                className={cn(INPUT_CLASS, 'min-w-0')}
+              {board && field.type === 'choice' && (
+                <span className={LABEL_CLASS}>{field.label}</span>
+              )}
+              <MetadataInput
+                field={field}
+                className="min-w-0"
                 disabled={busy}
-                aria-label={field.label}
-                placeholder={field.label}
-                type="search"
+                search
                 value={values[field.key] ?? ''}
-                onChange={(event) => setValues({ ...values, [field.key]: event.target.value })}
+                onValueChange={(value) => setValues({ ...values, [field.key]: value })}
               />
               <button type="submit" disabled={busy} className={buttonClass()}>
                 {filter.label}
@@ -391,9 +456,17 @@ export function MyDashboards() {
           )}
           {board && (
             <div className="ml-auto flex flex-wrap items-center gap-3">
+              {active?.value && affected > 0 && (
+                <span className="text-xs text-muted-foreground" role="status">
+                  {active.label} ·{' '}
+                  {active.options?.find((o) => o.value === active.value)?.label ?? active.value} ·{' '}
+                  {affected} {affected === 1 ? 'widget' : 'widgets'}
+                </span>
+              )}
               {lastRefresh && (
                 <span className="text-xs text-muted-foreground">
-                  Refreshed {lastRefresh.toLocaleTimeString()}
+                  {error ? 'Refresh failed · Last updated' : 'Refreshed'}{' '}
+                  {lastRefresh.toLocaleTimeString()}
                 </span>
               )}
               <WidgetHeaderToggle
@@ -418,6 +491,7 @@ export function MyDashboards() {
               className={cn(CARD_CLASS, 'grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-3')}
             >
               {screen.fields.map((field) => {
+                if (grant && (field === recipient || field === access)) return null
                 const display = values.display ?? ''
                 if (field.key === 'text' && display !== 'note' && !values.text) return null
                 if (field.key === 'destination' && display !== 'link' && !values.destination)
@@ -447,20 +521,13 @@ export function MyDashboards() {
                         : field.key === 'width'
                           ? 'Layout and labels'
                           : undefined
-                const props = {
-                  className: cn(
-                    field.type === 'choice' ? SELECT_CLASS : INPUT_CLASS,
-                    'mt-1.5 w-full font-normal'
-                  ),
-                  required: field.required,
-                  value: values[field.key] ?? '',
-                  onChange: (e: { target: { value: string } }) => {
-                    const changed = { ...values, [field.key]: e.target.value }
-                    setValues(changed)
-                    if (field.key === 'source' && actions.some((a) => a.id === 'gallerySource')) {
-                      void submit('gallerySource', screen.state, changed)
-                    }
-                  },
+                const change = (value: string) => {
+                  const changed = { ...values, [field.key]: value }
+                  setValues(changed)
+                  if (field.key === 'source' && actions.some((a) => a.id === 'gallerySource'))
+                    void submit('gallerySource', screen.state, changed)
+                  if (field.key === 'filter' && actions.some((a) => a.id === 'configure'))
+                    void submit('configure', screen.state, { ...changed, match: '' })
                 }
                 return (
                   <div className="contents" key={field.key}>
@@ -471,27 +538,48 @@ export function MyDashboards() {
                     )}
                     <label className={cn(LABEL_CLASS, 'min-w-0')}>
                       {field.label}
-                      {field.type === 'choice' ? (
-                        <select {...props}>
-                          {field.options?.map((o) => (
-                            <option key={o.value} value={o.value}>
-                              {o.label}
-                            </option>
-                          ))}
-                        </select>
-                      ) : field.type === 'multiline' ? (
-                        <textarea {...props} />
-                      ) : (
-                        <input type={field.type === 'number' ? 'number' : 'text'} {...props} />
-                      )}
+                      <MetadataInput
+                        field={field}
+                        className="mt-1.5 w-full font-normal"
+                        value={values[field.key] ?? ''}
+                        onValueChange={change}
+                      />
                     </label>
                   </div>
                 )
               })}
+              {grant && recipient && access?.options && (
+                <ShareGrantForm
+                  recipient={
+                    <label className={LABEL_CLASS}>
+                      {recipient.label}
+                      <MetadataInput
+                        id="share-audience"
+                        field={recipient}
+                        value={values.audience ?? ''}
+                        className="mt-1 w-full"
+                        onValueChange={(audience) => setValues({ ...values, audience })}
+                      />
+                    </label>
+                  }
+                  scopeLabel={access.label}
+                  scope={values.scope ?? ''}
+                  options={access.options}
+                  onScopeChange={(scope) => setValues({ ...values, scope })}
+                  busy={busy}
+                  disabled={!values.audience}
+                  submitLabel={grant.label}
+                  onGrant={() => run(grant)}
+                />
+              )}
             </fieldset>
           )}
           <div className="flex flex-wrap gap-2">
-            {actions.filter((a) => a !== back && a.id !== 'gallerySource').map(button)}
+            {actions
+              .filter(
+                (a) => a !== back && a !== grant && a.id !== 'gallerySource' && a.id !== 'configure'
+              )
+              .map(button)}
           </div>
         </div>
       )}
@@ -507,7 +595,7 @@ export function MyDashboards() {
               ? returnPath + '&' + new URLSearchParams({ detail: detail.id.slice(7) })
               : undefined
           const direct = (card.actions ?? []).filter((a) => !widgetEdit.has(a.id.split(':')[0]))
-          const more = (card.actions ?? []).filter((a) => !direct.includes(a))
+          const more = reading ? [] : (card.actions ?? []).filter((a) => !direct.includes(a))
           return (
             <WidgetBlock
               widgetMetaData={meta}
@@ -515,6 +603,16 @@ export function MyDashboards() {
               className="min-w-0"
               headerActions={
                 <>
+                  {card.kind === 'unavailable' &&
+                    board &&
+                    actions.some((a) => a.id === 'refresh') && (
+                      <WidgetHeaderLinkButton
+                        label="Retry"
+                        disabled={busy}
+                        qqqId={`retry-${meta.name}`}
+                        onClick={() => void submit('refresh', screen!.state, {})}
+                      />
+                    )}
                   {direct.map((a) => (
                     <WidgetHeaderLinkButton
                       href={a.id.startsWith('detail:') ? query : undefined}
@@ -529,12 +627,17 @@ export function MyDashboards() {
                 </>
               }
             >
+              {board && active?.value && card.controlApplied === false && (
+                <p className="text-sm text-muted-foreground">
+                  {active.label} filter does not apply
+                </p>
+              )}
               {card.message && (
                 <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">
                   {card.message}
                 </p>
               )}
-              <DashboardDisplay card={card} widgetName={meta.name} from={from} results={results} />
+              <AnalyticalResult card={card} widgetName={meta.name} from={from} results={results} />
             </WidgetBlock>
           )
         }}

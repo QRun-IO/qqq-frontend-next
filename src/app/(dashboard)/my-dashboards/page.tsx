@@ -17,6 +17,9 @@
 /** @file Personal dashboards outside the application slug namespace. */
 'use client'
 import dynamic from 'next/dynamic'
+import { useMetaData } from '@/lib/hooks/use-metadata'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { useEffect } from 'react'
 const Workspace = dynamic(
   () => import('@/components/dashboards/MyDashboards').then((m) => m.MyDashboards),
   { ssr: false }
@@ -25,5 +28,13 @@ const Workspace = dynamic(
  * @returns The My Dashboards page.
  */
 export default function DashboardRoute() {
-  return <Workspace />
+  const { data } = useMetaData()
+  const router = useRouter()
+  const id = useSearchParams()?.get('id')
+  const libraryHref = data?.tables?.myDashboard ? '/app/myDashboard/' : undefined
+  useEffect(() => {
+    if (libraryHref && !id) router.replace(libraryHref)
+  }, [id, libraryHref, router])
+  if (!id && libraryHref) return null
+  return <Workspace libraryHref={libraryHref} />
 }

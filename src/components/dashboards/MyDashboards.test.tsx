@@ -31,6 +31,57 @@ describe('My Dashboards', () => {
     vi.mocked(apiClient.post).mockReset()
   })
 
+  it('keeps a stable choice ID, exposes filter coverage and separates editing from reading', async () => {
+    const board = {
+      view: 'board',
+      state: 'board-1',
+      title: 'Shipping',
+      asOf: '2026-12-11T13:00:00Z',
+      actions: [
+        { id: 'add', label: 'Add widget' },
+        { id: 'filter', label: 'Apply' },
+        { id: 'refresh', label: 'Reload' },
+      ],
+      cards: [
+        { kind: 'kpi', title: 'Orders', controlApplied: true, rows: [['2002']] },
+        { kind: 'text', title: 'Capacity', controlApplied: false },
+      ],
+      fields: [
+        {
+          key: 'scope',
+          label: 'Region',
+          type: 'choice',
+          value: '',
+          fieldType: 'STRING',
+          options: [
+            { value: '', label: 'All' },
+            { value: 'B', label: 'West' },
+          ],
+        },
+      ],
+    }
+    const post = vi.mocked(apiClient.post)
+    post
+      .mockResolvedValueOnce(board)
+      .mockResolvedValueOnce({ ...board, fields: [{ ...board.fields[0], value: 'B' }] })
+    render(<MyDashboards />)
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Region' }), {
+      target: { value: 'B' },
+    })
+    fireEvent.click(screen.getByText('Apply'))
+    expect(await screen.findByText('Region filter does not apply')).toBeVisible()
+    expect(post.mock.calls[1][1]).toEqual({
+      action: 'filter',
+      state: 'board-1',
+      values: { scope: 'B' },
+    })
+    expect(screen.queryByText('Add widget')).toBeNull()
+    fireEvent.click(screen.getByText('Edit dashboard'))
+    expect(screen.getByText('Add widget')).toBeVisible()
+    fireEvent.click(screen.getByText('Preview'))
+    expect(screen.queryByText('Add widget')).toBeNull()
+  })
+
   it('rejects malformed cells before displaying a new screen', async () => {
     vi.mocked(apiClient.post).mockResolvedValueOnce({
       title: 'Invalid data',
