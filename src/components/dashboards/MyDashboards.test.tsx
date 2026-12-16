@@ -16,7 +16,7 @@
 
 /** @file Exercise the workspace protocol at the user boundary. */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import apiClient from '@/lib/api/client'
 import { MyDashboards } from './MyDashboards'
 
@@ -27,6 +27,22 @@ vi.mock('@/lib/api/ui-api-extensions', () => ({
 }))
 
 describe('My Dashboards', () => {
+  beforeEach(() => {
+    vi.mocked(apiClient.post).mockReset()
+  })
+
+  it('rejects malformed cells before displaying a new screen', async () => {
+    vi.mocked(apiClient.post).mockResolvedValueOnce({
+      title: 'Invalid data',
+      state: 'A',
+      actions: [],
+      cards: [{ title: 'Sales', kind: 'kpi', rows: [[{ invalid: true }]] }],
+    })
+    render(<MyDashboards />)
+    expect(await screen.findByRole('alert')).toBeVisible()
+    expect(screen.queryByText('Invalid data')).toBeNull()
+  })
+
   it('uses the advertised actions, preserves the opaque revision and confirms before publication', async () => {
     const post = vi.mocked(apiClient.post)
     post
@@ -69,14 +85,14 @@ describe('My Dashboards', () => {
       state: 'B',
       values: { title: 'Count', kind: 'kpi' },
     })
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
     fireEvent.click(screen.getByText('Publish'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
     expect(post).toHaveBeenCalledTimes(3)
     post.mockRejectedValueOnce(new Error('Revision changed'))
     fireEvent.click(screen.getByText('Publish'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Publish' }))
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument())
     expect(post.mock.calls[3]?.[1]).toEqual({ action: 'publish', state: 'C', values: {} })
-    confirm.mockRestore()
   })
 
   it('discards stale card data when the server withdraws access', async () => {

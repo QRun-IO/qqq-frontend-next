@@ -16,19 +16,56 @@
 
 /** @file Responsive dashboard editor, library, gallery, sharing and published view. */
 'use client'
+import { BackLink } from '@/components/layout/BackLink'
+import { drillHref } from '@/lib/utils/data-analysis'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { dashboardStep, type DashboardScreen, type DashboardAction } from '@/lib/api/dashboards'
 import { getErrorMessage, getErrorStatusCode } from '@/lib/utils/error-utils'
-import { DashboardDisplay } from './DashboardDisplay'
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
+import { Ellipsis, LayoutDashboard, Plus, RefreshCw, Share2, Search } from 'lucide-react'
+import { AppWidgetGrid } from '@/components/widgets/WidgetGrid'
+import { WidgetBlock } from '@/components/widgets/WidgetBlock'
+import {
+  WidgetHeaderLinkButton,
+  WidgetHeaderToggle,
+} from '@/components/widgets/WidgetHeaderControls'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import {
+  ALERT_CLASS,
+  CARD_CLASS,
+  INPUT_CLASS,
+  LABEL_CLASS,
+  MENU_CONTENT_CLASS,
+  MENU_ITEM_CLASS,
+  SELECT_CLASS,
+  buttonClass,
+  iconButtonClass,
+} from '@/components/ui/controls'
+import { cn } from '@/lib/utils/cn'
+import { DashboardDisplay, dashboardWidgetType } from './DashboardDisplay'
 
-const spans: Record<number, string> = {
-  3: 'lg:col-span-3',
-  4: 'lg:col-span-4',
-  6: 'lg:col-span-6',
-  8: 'lg:col-span-8',
-  12: 'lg:col-span-12',
+const icons = {
+  add: Plus,
+  new: Plus,
+  refresh: RefreshCw,
+  sharing: Share2,
+  search: Search,
 }
-const control = 'mt-1.5 w-full rounded-md border bg-background px-3 py-2 text-sm font-normal'
+const secondary = new Set(['rename', 'history', 'copy', 'delete'])
+const widgetEdit = new Set(['edit', 'duplicate', 'up', 'down', 'remove'])
+
+/** Use the applied filter, never an unsaved change in the search field.
+ * @param screen - Server response for the current board.
+ * @returns A shareable dashboard route, including its scope.
+ */
+function boardPath(screen: DashboardScreen) {
+  if (!screen.dashboardId) return '/my-dashboards'
+  const params = new URLSearchParams({ id: screen.dashboardId })
+  const scope = screen.fields?.find((f) => f.key === 'scope')?.value
+  if (scope) params.set('scope', scope)
+  return '/my-dashboards?' + params
+}
+
 /** Renders only actions supplied for the current principal and revision.
  * @returns The current workspace screen.
  */
@@ -37,6 +74,9 @@ export function MyDashboards() {
   const [values, setValues] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [origin, setOrigin] = useState('')
+  const [returnPath, setReturnPath] = useState('/my-dashboards')
+  const heading = useRef<HTMLHeadingElement>(null)
   const pending = useRef<AbortController | null>(null)
   const submit = useCallback(
     async (action: string, state: string, input: Record<string, string>) => {
@@ -51,6 +91,19 @@ export function MyDashboards() {
         setValues(
           Object.fromEntries((next.fields ?? []).map((field) => [field.key, field.value ?? '']))
         )
+        const viewing = next.actions.some((a) => a.id === 'refresh' && a.label === 'Refresh')
+        const library = next.actions.some((a) => a.id === 'search')
+        if (viewing || library) {
+          const path = boardPath(next)
+          setReturnPath(path)
+          setOrigin(viewing ? next.title : '')
+          if (
+            window.location.pathname.replace(/\/$/, '') === '/my-dashboards' &&
+            window.location.pathname + window.location.search !== path
+          ) {
+            window.history.pushState(null, '', path)
+          }
+        }
         setScreen(next)
       } catch (e) {
         if (request.signal.aborted) return
@@ -69,14 +122,28 @@ export function MyDashboards() {
     []
   )
   useEffect(() => {
-    void submit('list', '', {})
+    const restore = () => {
+      pending.current?.abort()
+      pending.current = null
+      const params = new URLSearchParams(window.location.search)
+      const id = params.get('id')
+      const scope = params.get('scope')
+      void submit(id ? 'open:' + id : 'list', '', id && scope ? { scope } : {})
+    }
+    restore()
+    window.addEventListener('popstate', restore)
     return () => {
+      window.removeEventListener('popstate', restore)
       pending.current?.abort()
       pending.current = null
     }
   }, [submit])
+  useEffect(() => {
+    if (screen?.title) heading.current?.focus()
+  }, [screen?.title])
   const board = screen?.actions.some((a) => a.id === 'refresh' && a.label === 'Refresh')
   const dirty = screen?.fields?.some((field) => (values[field.key] ?? '') !== (field.value ?? ''))
+  const [confirmation, setConfirmation] = useState<DashboardAction>()
   const [automatic, setAutomatic] = useState(false)
   const [lastRefresh, setLastRefresh] = useState<Date>()
   useEffect(() => {
@@ -87,7 +154,7 @@ export function MyDashboards() {
     setLastRefresh(new Date())
   }, [screen, board])
   useEffect(() => {
-    if (!board || !screen || dirty || busy || error) return
+    if (!board || !screen || dirty || busy || error || confirmation) return
     const refresh = () => {
       if (document.visibilityState === 'visible') void submit('refresh', screen.state, values)
     }
@@ -97,56 +164,161 @@ export function MyDashboards() {
       document.removeEventListener('visibilitychange', refresh)
       window.clearInterval(timer)
     }
-  }, [board, screen, dirty, busy, error, automatic, submit, values])
-  const buttons = (actions: DashboardAction[] = []) =>
-    actions.map((a) => (
+  }, [board, screen, dirty, busy, error, automatic, submit, values, confirmation])
+
+  const run = (action: DashboardAction) => {
+    if (action.id.startsWith('grant:')) {
+      const label = (key: string) =>
+        screen?.fields
+          ?.find((field) => field.key === key)
+          ?.options?.find((o) => o.value === values[key])?.label
+      const recipient = label('audience')
+      if (values.audience && recipient)
+        setConfirmation({
+          ...action,
+          confirm: `Give ${recipient} ${label('scope')} access? This replaces their existing grant. Source permissions still apply.`,
+        })
+    } else if (action.confirm) setConfirmation(action)
+    else void submit(action.id, screen?.state ?? '', values)
+  }
+  const button = (action: DashboardAction) => {
+    const Icon =
+      (action.id !== 'refresh' || board) && Object.prototype.hasOwnProperty.call(icons, action.id)
+        ? icons[action.id as keyof typeof icons]
+        : undefined
+    return (
       <button
-        key={a.id}
         type="button"
-        disabled={busy}
-        className={`rounded-md px-3 py-2 text-sm font-medium transition-colors disabled:opacity-50 pointer-coarse:min-h-11 ${a.primary ? 'bg-primary text-primary-foreground hover:bg-primary/90' : a.destructive ? 'text-destructive hover:bg-destructive/10' : 'border bg-background hover:bg-accent'}`}
-        onClick={() => {
-          if (!a.confirm || window.confirm(a.confirm))
-            void submit(a.id, screen?.state ?? '', values)
-        }}
+        key={action.id}
+        disabled={busy || (action.id.startsWith('grant:') && !values.audience)}
+        data-qqq-id={`button-dashboard-${action.id}`}
+        className={cn(
+          buttonClass(
+            action.primary ? 'primary' : action.destructive ? 'destructive' : 'secondary'
+          ),
+          'pointer-coarse:min-h-11'
+        )}
+        onClick={() => run(action)}
       >
-        {a.label}
+        {Icon && <Icon aria-hidden="true" className="h-4 w-4" />}
+        {action.label}
       </button>
-    ))
+    )
+  }
+  const menu = (label: string, actions: DashboardAction[]) =>
+    actions.length > 0 && (
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger asChild>
+          <button
+            type="button"
+            disabled={busy}
+            aria-label={label}
+            title={label}
+            className={cn(iconButtonClass(), 'pointer-coarse:min-h-11 pointer-coarse:min-w-11')}
+          >
+            <Ellipsis aria-hidden="true" className="h-5 w-5" />
+          </button>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content
+            align="end"
+            sideOffset={4}
+            collisionPadding={8}
+            className={cn(
+              MENU_CONTENT_CLASS,
+              'max-h-[var(--radix-dropdown-menu-content-available-height)]'
+            )}
+          >
+            {actions.map((action) => (
+              <DropdownMenu.Item
+                key={action.id}
+                disabled={busy}
+                className={cn(MENU_ITEM_CLASS, action.destructive && 'text-destructive')}
+                onSelect={() => run(action)}
+              >
+                {action.label}
+              </DropdownMenu.Item>
+            ))}
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
+    )
+  const actions = screen?.actions ?? []
+  const cards = screen?.cards ?? []
+  const library = actions.some((action) => action.id === 'search')
+  const toolbar = board || library
+  const filter = actions.find((action) => action.id === (board ? 'filter' : 'search'))
+  const field = toolbar ? screen?.fields?.[0] : undefined
+  const from =
+    board && screen?.dashboardId
+      ? '&' + new URLSearchParams({ from: returnPath, fromLabel: screen.title })
+      : ''
+  const back = board
+    ? actions.find((a) => a.id === 'list')
+    : actions.find((a) => a.id === 'refresh' && (a.label === 'Back' || a.label === 'Cancel'))
+  const items = cards.map((card, index) => ({
+    name: 'dashboards-' + index,
+    label: card.title,
+    gridColumns: library ? 4 : (card.width ?? 12),
+    type: dashboardWidgetType(card),
+    hasPermission: true,
+  }))
   return (
     <section
       aria-busy={busy}
-      className="mx-auto max-w-screen-2xl space-y-5 p-4 [overflow-wrap:anywhere] md:p-7"
+      className="space-y-6 [overflow-wrap:anywhere]"
       data-qqq-id="my-dashboards"
     >
-      <header aria-live="polite">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          {screen?.title ?? 'My Dashboards'}
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">{screen?.subtitle}</p>
-        {busy && (
-          <span role="status" className="text-sm">
-            Loading…
-          </span>
-        )}
-        {screen?.message && <p>{screen.message}</p>}
-        {board && (
-          <div className="mt-3 flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={automatic}
-                onChange={(event) => setAutomatic(event.target.checked)}
-              />
-              Refresh every minute
-            </label>
-            {lastRefresh && <span>Refreshed {lastRefresh.toLocaleTimeString()}</span>}
-            {automatic && (dirty || error) && <span>Automatic refresh paused</span>}
+      {back && (
+        <BackLink
+          href={board ? '/my-dashboards' : returnPath}
+          label={board ? 'My Dashboards' : origin || 'dashboard'}
+          onNavigate={() => run(back)}
+        />
+      )}
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0" aria-live="polite">
+          <div className="flex items-center gap-3">
+            <LayoutDashboard className="h-7 w-7 shrink-0 text-primary" aria-hidden="true" />
+            <h1
+              ref={heading}
+              tabIndex={-1}
+              className="outline-none min-w-0 break-words text-2xl font-bold tracking-tight text-foreground"
+            >
+              {screen?.title ?? 'My Dashboards'}
+            </h1>
+          </div>
+          {screen?.subtitle && (
+            <p className="mt-1 text-sm text-muted-foreground">{screen.subtitle}</p>
+          )}
+          {busy && (
+            <span role="status" className="sr-only">
+              Loading…
+            </span>
+          )}
+          {screen?.message && <p>{screen.message}</p>}
+        </div>
+        {toolbar && (
+          <div className="flex flex-wrap items-center gap-2">
+            {actions
+              .filter(
+                (a) =>
+                  a !== filter &&
+                  a !== back &&
+                  a.id !== 'refresh' &&
+                  !(board && secondary.has(a.id))
+              )
+              .map(button)}
+            {board &&
+              menu(
+                'Dashboard actions',
+                actions.filter((a) => secondary.has(a.id))
+              )}
           </div>
         )}
       </header>
       {error && (
-        <div role="alert" className="rounded-lg border border-destructive p-3">
+        <div role="alert" className={ALERT_CLASS}>
           {error}
           <button
             type="button"
@@ -157,96 +329,192 @@ export function MyDashboards() {
           </button>
         </div>
       )}
-      {!!screen?.fields?.length && (
-        <fieldset
-          disabled={busy}
-          className="grid gap-4 rounded-xl border bg-card p-5 sm:grid-cols-2 xl:grid-cols-3"
-        >
-          {screen.fields.map((field) => {
-            const display = values.display ?? ''
-            if (field.key === 'text' && display !== 'note' && !values.text) return null
-            if (field.key === 'destination' && display !== 'link' && !values.destination)
-              return null
-            if (field.key === 'baseline' && display !== 'change' && !values.baseline) return null
-            if (
-              field.key === 'target' &&
-              !['gauge', 'progress', 'bullet'].includes(display) &&
-              !values.target
-            )
-              return null
-            if (
-              field.key === 'zone' &&
-              !values.grain &&
-              values.period === 'all' &&
-              values.zone === 'UTC'
-            )
-              return null
-            const heading =
-              field.key === 'operation'
-                ? 'Calculation'
-                : field.key === 'filter'
-                  ? 'Filters'
-                  : field.key === 'dateField'
-                    ? 'Dates'
-                    : field.key === 'width'
-                      ? 'Layout and labels'
-                      : undefined
-            const props = {
-              className: control,
-              required: field.required,
-              value: values[field.key] ?? '',
-              onChange: (e: { target: { value: string } }) =>
-                setValues({ ...values, [field.key]: e.target.value }),
-            }
-            return (
-              <div className="contents" key={field.key}>
-                {heading && (
-                  <h2 className="col-span-full mt-2 border-t pt-4 text-sm font-semibold">
-                    {heading}
-                  </h2>
-                )}
-                <label className="min-w-0 text-sm font-medium">
-                  {field.label}
-                  {field.type === 'choice' ? (
-                    <select {...props}>
-                      {field.options?.map((o) => (
-                        <option key={o.value} value={o.value}>
-                          {o.label}
-                        </option>
-                      ))}
-                    </select>
-                  ) : field.type === 'multiline' ? (
-                    <textarea {...props} />
-                  ) : (
-                    <input type={field.type === 'number' ? 'number' : 'text'} {...props} />
-                  )}
-                </label>
-              </div>
-            )
-          })}
-        </fieldset>
-      )}
-      <div className="flex flex-wrap gap-2">{buttons(screen?.actions)}</div>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        {screen?.cards?.map((card, i) => (
-          <article
-            key={i}
-            className={`flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-5 shadow-sm ${spans[card.width ?? 12] ?? spans[12]}`}
-          >
-            <div>
-              <h2 className="break-words font-semibold">{card.title}</h2>
-              <p className="text-sm text-muted-foreground">{card.subtitle}</p>
+      {toolbar && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {field && filter && (
+            <form
+              className="flex w-full max-w-md items-center gap-2"
+              onSubmit={(event) => {
+                event.preventDefault()
+                run(filter)
+              }}
+            >
+              <input
+                className={cn(INPUT_CLASS, 'min-w-0')}
+                disabled={busy}
+                aria-label={field.label}
+                placeholder={field.label}
+                type="search"
+                value={values[field.key] ?? ''}
+                onChange={(event) => setValues({ ...values, [field.key]: event.target.value })}
+              />
+              <button type="submit" disabled={busy} className={buttonClass()}>
+                {filter.label}
+              </button>
+            </form>
+          )}
+          {board && (
+            <div className="ml-auto flex flex-wrap items-center gap-3">
+              {lastRefresh && (
+                <span className="text-xs text-muted-foreground">
+                  Refreshed {lastRefresh.toLocaleTimeString()}
+                </span>
+              )}
+              <WidgetHeaderToggle
+                label="Refresh every minute"
+                checked={automatic}
+                onChange={setAutomatic}
+                qqqId="dashboard-auto-refresh"
+              />
+              {automatic && (dirty || error) && (
+                <span className="text-xs text-muted-foreground">Automatic refresh paused</span>
+              )}
+              {actions.filter((a) => a.id === 'refresh').map(button)}
             </div>
-            {card.message && (
-              <p className="whitespace-pre-wrap break-words text-sm">{card.message}</p>
-            )}
-            <DashboardDisplay card={card} widgetName={'dashboards-' + i} />
-            {!!card.actions?.length && (
-              <footer className="mt-auto flex flex-wrap gap-2">{buttons(card.actions)}</footer>
-            )}
-          </article>
-        ))}
-      </div>
+          )}
+        </div>
+      )}
+      {!toolbar && screen && (
+        <div className="space-y-4">
+          {!!screen.fields?.length && (
+            <fieldset
+              disabled={busy}
+              className={cn(CARD_CLASS, 'grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-3')}
+            >
+              {screen.fields.map((field) => {
+                const display = values.display ?? ''
+                if (field.key === 'text' && display !== 'note' && !values.text) return null
+                if (field.key === 'destination' && display !== 'link' && !values.destination)
+                  return null
+                if (field.key === 'baseline' && display !== 'change' && !values.baseline)
+                  return null
+                if (
+                  field.key === 'target' &&
+                  !['gauge', 'progress', 'bullet'].includes(display) &&
+                  !values.target
+                )
+                  return null
+                if (
+                  field.key === 'zone' &&
+                  !values.grain &&
+                  values.period === 'all' &&
+                  values.zone === 'UTC'
+                )
+                  return null
+                const heading =
+                  field.key === 'operation'
+                    ? 'Calculation'
+                    : field.key === 'filter'
+                      ? 'Filters'
+                      : field.key === 'dateField'
+                        ? 'Dates'
+                        : field.key === 'width'
+                          ? 'Layout and labels'
+                          : undefined
+                const props = {
+                  className: cn(
+                    field.type === 'choice' ? SELECT_CLASS : INPUT_CLASS,
+                    'mt-1.5 w-full font-normal'
+                  ),
+                  required: field.required,
+                  value: values[field.key] ?? '',
+                  onChange: (e: { target: { value: string } }) => {
+                    const changed = { ...values, [field.key]: e.target.value }
+                    setValues(changed)
+                    if (field.key === 'source' && actions.some((a) => a.id === 'gallerySource')) {
+                      void submit('gallerySource', screen.state, changed)
+                    }
+                  },
+                }
+                return (
+                  <div className="contents" key={field.key}>
+                    {heading && (
+                      <h2 className="col-span-full mt-2 border-t border-border pt-4 text-sm font-semibold">
+                        {heading}
+                      </h2>
+                    )}
+                    <label className={cn(LABEL_CLASS, 'min-w-0')}>
+                      {field.label}
+                      {field.type === 'choice' ? (
+                        <select {...props}>
+                          {field.options?.map((o) => (
+                            <option key={o.value} value={o.value}>
+                              {o.label}
+                            </option>
+                          ))}
+                        </select>
+                      ) : field.type === 'multiline' ? (
+                        <textarea {...props} />
+                      ) : (
+                        <input type={field.type === 'number' ? 'number' : 'text'} {...props} />
+                      )}
+                    </label>
+                  </div>
+                )
+              })}
+            </fieldset>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {actions.filter((a) => a !== back && a.id !== 'gallerySource').map(button)}
+          </div>
+        </div>
+      )}
+      <AppWidgetGrid
+        items={items}
+        render={(meta, index) => {
+          const card = cards[index]
+          const href = drillHref(card.drill)
+          const query = href && from ? href + from : undefined
+          const direct = (card.actions ?? []).filter((a) => !widgetEdit.has(a.id.split(':')[0]))
+          const more = (card.actions ?? []).filter((a) => !direct.includes(a))
+          return (
+            <WidgetBlock
+              widgetMetaData={meta}
+              data={{ sublabel: card.subtitle }}
+              className="min-w-0"
+              headerActions={
+                <>
+                  {direct.map((a) => (
+                    <WidgetHeaderLinkButton
+                      href={a.id.startsWith('detail:') ? query : undefined}
+                      key={a.id}
+                      label={a.label}
+                      disabled={busy}
+                      qqqId={`button-${meta.name}-${a.id}`}
+                      onClick={() => run(a)}
+                    />
+                  ))}
+                  {menu(`Actions for ${card.title}`, more)}
+                </>
+              }
+            >
+              {card.message && (
+                <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">
+                  {card.message}
+                </p>
+              )}
+              <DashboardDisplay card={card} widgetName={meta.name} from={from} />
+            </WidgetBlock>
+          )
+        }}
+      />
+      {confirmation && (
+        <ConfirmDialog
+          open
+          scope="dashboard"
+          title={confirmation.label}
+          confirmLabel={confirmation.label}
+          destructive={Boolean(confirmation.destructive)}
+          pending={busy}
+          onCancel={() => setConfirmation(undefined)}
+          onConfirm={() => {
+            setConfirmation(undefined)
+            void submit(confirmation.id, screen?.state ?? '', values)
+          }}
+        >
+          {confirmation.confirm}
+        </ConfirmDialog>
+      )}
     </section>
   )
 }

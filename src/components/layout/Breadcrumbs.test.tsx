@@ -254,3 +254,10 @@ describe('Breadcrumbs home crumb', () => {
     expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/app')
   })
 })
+
+it('links a personal dashboard back to the library without claiming an app slug', () => {
+  const crumbs = buildBreadcrumbs('/my-dashboards', {}, {}, 'id=42')
+  expect(crumbs.map(crumb => crumb.label)).toEqual(['My Dashboards', 'Dashboard'])
+  expect(crumbs[0].path).toBe('/my-dashboards')
+  expect(buildBreadcrumbs('/app/dashboards', {'/app/dashboards':'Reports'})).toEqual([{path:'/app/dashboards',label:'Reports'}])
+})

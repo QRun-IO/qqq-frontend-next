@@ -25,10 +25,10 @@ import { UI_API_EXTENSION, useUiApiExtensionInstalled } from '@/lib/api/ui-api-e
  */
 export default function DashboardLink({ pathname }: { pathname: string }) {
   if (!useUiApiExtensionInstalled(UI_API_EXTENSION.dashboards)) return null
-  const active = pathname.replace(/\/$/, '') === '/app/dashboards'
+  const active = pathname.replace(/\/$/, '') === '/my-dashboards'
   return (
     <Link
-      href="/app/dashboards/"
+      href="/my-dashboards/"
       data-qqq-id="sidebar-item-dashboards"
       aria-current={active ? 'page' : undefined}
       className="mb-1 flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground"

@@ -78,6 +78,9 @@
             },
             "type": "array"
           },
+          "drill": {
+            "$ref": "#/components/schemas/DashboardsDrillV1"
+          },
           "kind": {
             "type": "string"
           },
@@ -101,6 +104,23 @@
           },
           "width": {
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "DashboardsDrillV1": {
+        "properties": {
+          "columnField": {
+            "type": "string"
+          },
+          "filter": {
+            "type": "object"
+          },
+          "rowField": {
+            "type": "string"
+          },
+          "tableName": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -172,6 +192,9 @@
               "$ref": "#/components/schemas/DashboardsCardV1"
             },
             "type": "array"
+          },
+          "dashboardId": {
+            "type": "string"
           },
           "fields": {
             "items": {

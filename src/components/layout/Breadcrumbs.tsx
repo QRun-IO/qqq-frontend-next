@@ -122,6 +122,12 @@ export function buildBreadcrumbs(
   search?: URLSearchParams | string | null
 ): Breadcrumb[] {
   const segments = pathname.split('/').filter(Boolean)
+  if (segments.length === 1 && segments[0] === 'my-dashboards') {
+    const library = { path: '/my-dashboards', label: 'My Dashboards' }
+    const params = new URLSearchParams(search ?? '')
+    const id = params.get('id')
+    return id ? [library, { path: library.path + '?' + params, label: 'Dashboard' }] : [library]
+  }
   if (segments[0] !== 'app' || segments.length < 2) return []
 
   const nodePath = `/app/${segments[1]}`

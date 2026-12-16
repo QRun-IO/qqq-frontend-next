@@ -160,7 +160,10 @@ function CellContent({ column, row, widgetMetaData, qqqId }: { column: TableWidg
     return <QqqComposite widgetMetaData={widgetMetaData} data={value as QqqCompositeData} />
   }
   if (isPlainObject(value) || Array.isArray(value)) return null
-  return <>{typeof value === 'number' && value !== 0 ? value.toLocaleString() : String(value)}</>
+  const text = typeof value === 'number' && value !== 0 ? value.toLocaleString() : String(value)
+  const href = column.urlAccessor && row[column.urlAccessor]
+  if (typeof href === 'string' && href) return <WidgetLink href={href} qqqId={qqqId} className="text-link">{text}</WidgetLink>
+  return <>{text}</>
 }
 
 /**

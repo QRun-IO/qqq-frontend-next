@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-/** @file Optional personal dashboards alongside the application homes. */
+/** @file Personal dashboards outside the application slug namespace. */
 'use client'
 import dynamic from 'next/dynamic'
 const Workspace = dynamic(

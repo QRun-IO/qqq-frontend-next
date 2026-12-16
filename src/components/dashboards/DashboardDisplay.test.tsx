@@ -17,13 +17,61 @@
 /** @file Data is available with and without a chart. */
 import { render, screen, within, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
+import { deserializeFilter } from '@/lib/utils/filter-utils'
 import { DashboardDisplay } from './DashboardDisplay'
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
-  usePathname: () => '/app/dashboards',
+  usePathname: () => '/my-dashboards',
   useSearchParams: () => new URLSearchParams(),
 }))
+
+it('links metrics, pivot cells and totals to the original scoped QQQ query', async () => {
+  const drill = {
+    tableName: 'shipment',
+    filter: { criteria: [{ fieldName: 'week', operator: 'EQUALS' as const, values: ['W01'] }] },
+  }
+  const from = '&' + new URLSearchParams({ from: '/my-dashboards?id=board&scope=East' })
+  const { rerender } = render(
+    <DashboardDisplay from={from} card={{ title: 'Count', kind: 'kpi', rows: [['2338']], drill }} />
+  )
+  const target = (name: string) => {
+    const url = new URL(
+      screen.getByRole('link', { name }).getAttribute('href')!,
+      'http://localhost'
+    )
+    expect(url.pathname.replace(/\/$/, '')).toBe('/app/shipment')
+    expect(url.searchParams.get('from')).toBe('/my-dashboards?id=board&scope=East')
+    return deserializeFilter(url.searchParams.get('filter')!).criteria.map((c) => [
+      c.fieldName,
+      ...c.values,
+    ])
+  }
+  const base = [['week', 'W01']]
+  await screen.findByRole('link', { name: '2,338' })
+  expect(target('2,338')).toEqual(base)
+  rerender(
+    <DashboardDisplay
+      from={from}
+      card={{
+        title: 'Volume',
+        kind: 'pivot',
+        columns: ['Service', 'East', 'West', 'Total'],
+        rows: [
+          ['Express', '1031', '863', '1894'],
+          ['Standard', '1307', '1583', '2890'],
+          ['Total', '2338', '2446', '4784'],
+        ],
+        drill: { ...drill, rowField: 'service', columnField: 'region' },
+      }}
+    />
+  )
+  await screen.findByRole('link', { name: '1031' })
+  expect(target('1031')).toEqual([...base, ['service', 'Express'], ['region', 'East']])
+  expect(target('1894')).toEqual([...base, ['service', 'Express']])
+  expect(target('2338')).toEqual([...base, ['region', 'East']])
+  expect(target('4784')).toEqual(base)
+})
 
 it('uses the Next UI chart renderer and keeps exact decimal strings', async () => {
   render(

@@ -314,3 +314,11 @@ the hint: a `QSupplementalTableMetaData` subclass whose `getType()` is `nextUi`,
 `true` from `includeInFullFrontendMetaData()` and exposes `getDefaultSort()` as a list of
 `QFilterOrderBy` (and `getDefaultColumns()` for the hint above), attached to the table with
 `withSupplementalMetaData(...)`. The table metadata response publishes it as shown.
+
+## Install and run My Dashboards
+
+Use the repository's Node and pnpm versions and run `pnpm install --frozen-lockfile`. With a QQQ host serving the UI API on loopback, run `QQQ_BACKEND_URL=http://127.0.0.1:8924 pnpm dev` from a POSIX shell. Replace the URL with your development host as needed.
+
+When the host advertises the `dashboards` extension, open **My Dashboards** at `/my-dashboards`. Create a draft, add a widget, preview it, grant access and publish a reviewed revision. The page uses the app home widget grid and the shared QQQ widget renderer. A user's access to a dashboard does not change their access to its data. See the [local QBit example](https://git.kof22.com/QRun-IO/qbit-dashboards/src/branch/main/docs/OPERATIONS.md#run-the-local-example).
+
+**Target tier** Product · [KofTwentyTwo standards 1.2.1](https://git.kof22.com/KofTwentyTwo/standards) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)

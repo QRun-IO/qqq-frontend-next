@@ -16,7 +16,6 @@
 
 /** @file Native charts with an equivalent labelled table. */
 import {
-  Area,
   Bar,
   CartesianGrid,
   Cell,
@@ -33,7 +32,11 @@ import {
   YAxis,
   ZAxis,
 } from 'recharts'
+import RelationshipChart from '@/components/data-analysis/RelationshipChart'
+import ProfileChart from '@/components/data-analysis/ProfileChart'
+import { DEFAULT_COLORS as colors } from '@/lib/utils/chart-colors'
 import { WidgetRenderer } from '@/components/widgets/WidgetRenderer'
+import { drillHref } from '@/lib/utils/data-analysis'
 import type { QqqChartPayload } from '@/components/widgets/widget-types'
 import type { DashboardCard } from '@/lib/api/dashboards'
 
@@ -48,9 +51,22 @@ const widgetTypes = new Map([
   ['timeline', 'lineChart'],
   ['sparkline', 'smallLineChart'],
   ['pie', 'pieChart'],
+  ['donut', 'pieChart'],
+  ['area', 'areaChart'],
+  ['stackedArea', 'stackedAreaChart'],
+  ['step', 'steppedLineChart'],
 ])
 
-const colors = ['#0f766e', '#4f46e5', '#b45309', '#0369a1', '#be185d', '#65a30d']
+/** Resolve the same widget metadata for the host grid, chrome and content.
+ * @param card - Authorized server result.
+ * @returns A QQQ widget type.
+ */
+export function dashboardWidgetType(card: DashboardCard) {
+  if (card.kind === 'kpi' || (card.kind === 'summary' && card.columns?.length === 1))
+    return 'statistics'
+  if (['table', 'pivot', 'summary'].includes(card.kind)) return 'table'
+  return widgetTypes.get(card.kind) ?? card.kind
+}
 
 /** Empty or suppressed cells must keep their missing-data semantics.
  * @param value - One exact server value.
@@ -114,18 +130,57 @@ function RelationshipGraph({ rows }: { rows: string[][] }) {
     </div>
   )
 }
+/** Append only server-authorized, raw axes. Display labels for buckets and missing values are never predicates.
+ * @param card - A grouped server result and its native QQQ table query.
+ * @param row - Data row offset.
+ * @param column - Data column offset, including the leading label.
+ * @param from - Encoded return navigation for the original dashboard.
+ * @returns The exact query link when the group can be expressed without losing scope.
+ */
+function cellLink(card: DashboardCard, row: number, column: number, from: string) {
+  const { drill, rows, columns } = card
+  if (
+    !drill?.rowField ||
+    !rows ||
+    !columns ||
+    !drill.filter ||
+    !column ||
+    drill.filter.booleanOperator === 'OR'
+  )
+    return null
+  const value = rows[row]?.[column]
+  if (!value || value === '—') return null
+  const criteria = [...(drill.filter.criteria ?? [])]
+  const totals = card.kind === 'pivot'
+  if (!totals || row !== rows.length - 1) {
+    const key = rows[row][0]
+    if (!key || key === '(missing)') return null
+    criteria.push({ fieldName: drill.rowField, operator: 'EQUALS', values: [key] })
+  }
+  if (drill.columnField && (!totals || column !== columns.length - 1)) {
+    const key = columns[column]
+    if (!key || key === '(missing)') return null
+    criteria.push({ fieldName: drill.columnField, operator: 'EQUALS', values: [key] })
+  }
+  const path = drillHref({ ...drill, filter: { ...drill.filter, criteria } })
+  return path ? path + from : null
+}
+
 /** Renders each data set without dropping rows for an unsupported or nonnumeric presentation.
  * @param props - Server-selected grouping and exact display values.
  * @param props.card - Authorized result with exact rows.
  * @param props.widgetName - Stable widget name within this view.
+ * @param props.from - Encoded return navigation for the original dashboard.
  * @returns A metric, chart or table.
  */
 export function DashboardDisplay({
   card,
   widgetName = 'dashboards',
+  from = '',
 }: {
   card: DashboardCard
   widgetName?: string
+  from?: string
 }) {
   const { rows = [], columns = [], kind, title } = card
   const metadata = { name: widgetName, label: title, gridColumns: card.width, hasPermission: true }
@@ -136,87 +191,64 @@ export function DashboardDisplay({
         data={{ type: 'divider' }}
       />
     )
-  if (kind === 'table' && columns.length) {
-    const data = {
-      columns: columns.map((header, i) => ({ type: 'default', header, accessor: 'c' + i })),
-      rows: rows.map((row) => Object.fromEntries(row.map((value, i) => ['c' + i, value]))),
-    }
-    return <WidgetRenderer widgetMetaData={{ ...metadata, type: 'table' }} data={data} />
-  }
   if (!rows.length) return null
-  if (kind === 'kpi' || (kind === 'summary' && columns.length === 1))
+  if (dashboardWidgetType(card) === 'statistics') {
+    const value = rows[0]?.[0] ?? ''
+    const count =
+      Number.isSafeInteger(Number(value)) && String(Number(value)) === value ? Number(value) : value
+    const href = drillHref(card.drill)
     return (
-      <div className="my-4">
-        <p className="text-xs uppercase tracking-wider text-muted-foreground">{columns[0]}</p>
-        <WidgetRenderer
-          widgetMetaData={{ ...metadata, type: 'statistics' }}
-          data={{ count: rows[0]?.[0] }}
-        />
-      </div>
+      <WidgetRenderer
+        widgetMetaData={{ ...metadata, type: 'statistics' }}
+        data={{ count, countURL: href ? href + from : undefined }}
+      />
     )
+  }
+  const links = rows.map((row, r) => row.map((_, c) => cellLink(card, r, c, from)))
+  const table = (
+    <WidgetRenderer
+      widgetMetaData={{ ...metadata, type: 'table' }}
+      data={{
+        columns: columns.map((header, i) => ({
+          type: 'default',
+          header,
+          accessor: 'c' + i,
+          urlAccessor: 'url' + i,
+        })),
+        rows: rows.map((row, r) =>
+          Object.fromEntries(
+            row.flatMap((value, i) => [
+              ['c' + i, value],
+              ['url' + i, links[r][i]],
+            ])
+          )
+        ),
+        fixedStickyLastRow: kind === 'pivot' && rows.at(-1)?.[0] === 'Total',
+        rowsPerPage: 25,
+        hidePaginationDropdown: rows.length <= 25,
+        fixedHeight: 384,
+      }}
+    />
+  )
   const points = rows.map(([label, value, , , cumulative]) => ({
     cumulative: numeric(cumulative),
     label: kind === 'scatter' || kind === 'bubble' ? numeric(label) : label,
     value: numeric(value),
   }))
-  const pie = kind === 'donut'
-  const chart =
-    ['area', 'scatter', 'donut', 'step', 'pareto'].includes(kind) &&
-    points.every((p) => Number.isFinite(p.value)) &&
-    (kind !== 'scatter' || points.every((p) => Number.isFinite(p.label))) &&
-    (!pie || (points.every((p) => p.value >= 0) && points.some((p) => p.value > 0)))
-  const peak =
-    kind === 'heatmap' || kind === 'calendar'
-      ? Math.max(1, ...rows.flatMap((row) => row.slice(1).map((v) => Math.abs(numeric(v)) || 0)))
-      : 1
-  const table = (
-    <div className="max-h-96 overflow-auto">
-      <table aria-label={title} className="w-full text-left text-sm tabular-nums">
-        <thead className="sticky top-0 bg-muted">
-          <tr>
-            {columns.map((column, i) => (
-              <th key={i} scope="col" className="p-2">
-                {column}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, i) => (
-            <tr key={i} className="border-b">
-              {row.map((cell, j) => (
-                <td
-                  key={j}
-                  className="max-w-72 break-words p-2"
-                  style={
-                    (kind === 'heatmap' || kind === 'calendar') &&
-                    j > 0 &&
-                    Number.isFinite(numeric(cell))
-                      ? {
-                          backgroundColor: `rgba(13,148,136,${(Math.abs(Number(cell)) / peak) * 0.5})`,
-                        }
-                      : undefined
-                  }
-                >
-                  {cell}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )
   const type = widgetTypes.get(kind)
   if (type) {
     const names = columns.slice(1, kind === 'percent' ? -1 : undefined)
     const datasets = names.map((label, index) => ({
       label,
       data: rows.map((row) => numeric(row[index + 1])),
+      urls: links.map((row) => row[index + 1] ?? null),
     }))
     if (datasets.length === 0 || datasets.some((set) => set.data.some((n) => !Number.isFinite(n))))
       return table
-    if (kind === 'pie' && (points.some((p) => p.value < 0) || !points.some((p) => p.value > 0)))
+    if (
+      type === 'pieChart' &&
+      (points.some((p) => p.value < 0) || !points.some((p) => p.value > 0))
+    )
       return table
     const payload: QqqChartPayload = {
       type,
@@ -225,7 +257,7 @@ export function DashboardDisplay({
     return (
       <>
         <WidgetRenderer widgetMetaData={{ ...metadata, type }} data={payload} />
-        <details open={kind === 'pie'}>
+        <details className="mt-2 text-sm text-muted-foreground">
           <summary className="cursor-pointer text-sm">Chart data</summary>
           {table}
         </details>
@@ -288,32 +320,53 @@ export function DashboardDisplay({
     kind === 'box' &&
     rows.every((row) => row.length === 7 && row.slice(2).every((v) => Number.isFinite(numeric(v))))
   ) {
-    const low = Math.min(...rows.map((row) => Number(row[2])))
-    const high = Math.max(...rows.map((row) => Number(row[6])))
-    const x = (n?: string) => (high === low ? 225 : 10 + (430 * (Number(n) - low)) / (high - low))
+    const statistics = ['min', 'p25', 'median', 'p75', 'max']
     return (
       <>
-        <div className="max-h-80 overflow-auto" aria-hidden="true">
-          {rows.map((row, i) => (
-            <div key={i} className="flex items-center gap-2 text-sm">
-              <span className="w-24 truncate">{row[0]}</span>
-              <svg viewBox="0 0 450 32" className="min-w-36 flex-1">
-                <path
-                  d={`M${x(row[2])} 16 H${x(row[6])} M${x(row[2])} 8 v16 M${x(row[6])} 8 v16`}
-                  stroke="currentColor"
-                />
-                <rect
-                  x={x(row[3])}
-                  y={5}
-                  width={Math.max(1, x(row[5]) - x(row[3]))}
-                  height={22}
-                  fill={colors[0]}
-                />
-                <path d={`M${x(row[4])} 5 v22`} stroke="white" strokeWidth={2} />
-              </svg>
-            </div>
-          ))}
-        </div>
+        <RelationshipChart
+          chart={{
+            kind: 'BOX',
+            series: rows.map((row) => ({
+              name: row[0],
+              points: statistics.map((x, i) => ({ x, y: numeric(row[i + 2]) })),
+            })),
+          }}
+        />
+        {table}
+      </>
+    )
+  }
+  if (
+    kind === 'scatter' &&
+    points.every((p) => Number.isFinite(p.value) && Number.isFinite(p.label))
+  ) {
+    return (
+      <>
+        <RelationshipChart
+          chart={{
+            kind: 'SCATTER',
+            x: { label: columns[0] },
+            y: { label: columns[1] },
+            series: [{ name: title, points: points.map((p) => ({ x: p.label, y: p.value })) }],
+          }}
+        />
+        {table}
+      </>
+    )
+  }
+  if (kind === 'pareto' && points.every((p) => Number.isFinite(p.value))) {
+    return (
+      <>
+        <ProfileChart
+          chart={{
+            kind: 'PARETO',
+            x: { label: columns[0] },
+            y: { label: columns[1] },
+            series: [
+              { name: title, points: rows.map((row) => ({ label: row[0], y: numeric(row[1]) })) },
+            ],
+          }}
+        />
         {table}
       </>
     )
@@ -367,7 +420,7 @@ export function DashboardDisplay({
       </>
     )
   if (
-    ['stackedArea', 'combo', 'multiples'].includes(kind) &&
+    ['combo', 'multiples'].includes(kind) &&
     rows.every((row) => row.slice(1).every((n) => Number.isFinite(numeric(n))))
   ) {
     const names = columns.slice(1)
@@ -379,17 +432,20 @@ export function DashboardDisplay({
             {names.map((name, i) => (
               <div key={i} className="h-28">
                 <p className="truncate text-xs">{name}</p>
-                <ResponsiveContainer width="100%" height={84}>
-                  <ComposedChart data={data}>
-                    <YAxis width={44} fontSize={10} />
-                    <XAxis dataKey="label" fontSize={10} />
-                    <Line
-                      dataKey={`series[${i}]`}
-                      stroke={colors[i % colors.length]}
-                      isAnimationActive={false}
-                    />
-                  </ComposedChart>
-                </ResponsiveContainer>
+                <WidgetRenderer
+                  widgetMetaData={{
+                    ...metadata,
+                    name: widgetName + '-' + i,
+                    label: name,
+                    type: 'smallLineChart',
+                  }}
+                  data={{
+                    chartData: {
+                      labels: rows.map((row) => row[0]),
+                      datasets: [{ label: name, data: rows.map((row) => numeric(row[i + 1])) }],
+                    },
+                  }}
+                />
               </div>
             ))}
           </div>
@@ -406,17 +462,7 @@ export function DashboardDisplay({
               <Tooltip />
               <Legend />
               {names.map((name, i) =>
-                kind === 'stackedArea' ? (
-                  <Area
-                    key={i}
-                    name={name}
-                    dataKey={`series[${i}]`}
-                    stackId="values"
-                    stroke={colors[i % colors.length]}
-                    fill={colors[i % colors.length]}
-                    isAnimationActive={false}
-                  />
-                ) : kind === 'combo' && i > 0 ? (
+                kind === 'combo' && i > 0 ? (
                   <Line
                     key={i}
                     name={name}
@@ -572,88 +618,5 @@ export function DashboardDisplay({
       </>
     )
   }
-  if (!chart) return table
-  return (
-    <>
-      <div aria-hidden="true" className="my-3 h-56">
-        <ResponsiveContainer width="100%" height="100%">
-          {pie ? (
-            <PieChart>
-              <Pie
-                data={points}
-                nameKey="label"
-                dataKey="value"
-                innerRadius="40%"
-                isAnimationActive={false}
-              >
-                {points.map((_, i) => (
-                  <Cell key={i} fill={colors[i % colors.length]} />
-                ))}
-              </Pie>
-              <Tooltip />
-            </PieChart>
-          ) : (
-            <ComposedChart data={points} margin={{ left: -10, right: 12 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} />
-              <XAxis
-                dataKey="label"
-                type={kind === 'scatter' ? 'number' : 'category'}
-                domain={kind === 'scatter' ? ['auto', 'auto'] : undefined}
-                name={columns[0]}
-                fontSize={11}
-              />
-              <YAxis fontSize={11} />
-              <Tooltip />
-              {kind === 'pareto' && (
-                <Bar dataKey="value" name={columns[1]} fill={colors[0]} isAnimationActive={false} />
-              )}
-              {kind === 'pareto' && (
-                <YAxis yAxisId="percent" orientation="right" domain={[0, 100]} unit="%" />
-              )}
-              {kind === 'pareto' && (
-                <Line
-                  yAxisId="percent"
-                  dataKey="cumulative"
-                  name="Cumulative %"
-                  stroke={colors[1]}
-                  isAnimationActive={false}
-                />
-              )}
-              {kind === 'step' && (
-                <Line
-                  type="stepAfter"
-                  dataKey="value"
-                  name={columns[1]}
-                  stroke={colors[1]}
-                  strokeWidth={2}
-                  isAnimationActive={false}
-                />
-              )}
-              {kind === 'area' && (
-                <Area
-                  dataKey="value"
-                  name={columns[1]}
-                  stroke={colors[0]}
-                  fill={colors[0]}
-                  isAnimationActive={false}
-                />
-              )}
-              {kind === 'scatter' && (
-                <Scatter
-                  dataKey="value"
-                  name={columns[1]}
-                  fill={colors[1]}
-                  isAnimationActive={false}
-                />
-              )}
-            </ComposedChart>
-          )}
-        </ResponsiveContainer>
-      </div>
-      <details open={pie}>
-        <summary className="cursor-pointer text-sm">Chart data</summary>
-        {table}
-      </details>
-    </>
-  )
+  return table
 }

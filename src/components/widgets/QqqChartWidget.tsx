@@ -35,6 +35,8 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowDown, ArrowUp, Clock } from 'lucide-react'
 import {
+  Area,
+  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
@@ -58,7 +60,7 @@ import { asList, isPlainObject, payloadProblem } from './widget-types'
 import type { QqqChartPayload } from './widget-types'
 
 /** The chart shapes a QQQ chart widget can be drawn as. */
-export type QqqChartVariant = 'bar' | 'horizontalBar' | 'stackedBar' | 'line' | 'smallLine' | 'pie'
+export type QqqChartVariant = 'bar' | 'horizontalBar' | 'stackedBar' | 'line' | 'smallLine' | 'pie' | 'area' | 'step' | 'stackedArea'
 
 /** Props accepted by {@link QqqChartWidget}. */
 export interface QqqChartWidgetProps {
@@ -604,7 +606,9 @@ export function QqqChartWidget({ widgetMetaData, data, variant }: QqqChartWidget
   const widgetName = widgetMetaData.name
   const navigate = useChartNavigation()
   const [containerRef, width, chartElement] = useContainerWidth()
-  const categoryLayout = useCategoryAxisLayout(chartElement, variant === 'bar' || variant === 'stackedBar' || variant === 'line')
+  const area = variant === 'area' || variant === 'stackedArea'
+  const line = variant === 'line' || variant === 'step'
+  const categoryLayout = useCategoryAxisLayout(chartElement, variant === 'bar' || variant === 'stackedBar' || line || area)
   const [hidden, setHidden] = useState<ReadonlySet<number>>(() => new Set())
   const toggleHidden = useCallback((index: number) => setHidden((previous) => {
     const next = new Set(previous)
@@ -753,20 +757,45 @@ export function QqqChartWidget({ widgetMetaData, data, variant }: QqqChartWidget
         items={allSlices.map((slice) => ({ label: slice.label, color: slice.color, value: formatValue(slice.value, currency) }))}
       />
     )
-  } else if (variant === 'line' || variant === 'smallLine') {
+  } else if (line || area || variant === 'smallLine') {
+    const Plot = area ? AreaChart : LineChart
     const small = variant === 'smallLine'
     drawing = (
-      <LineChart width={width} height={height} data={rows} role="img" aria-label={svgLabel} margin={{ top: 8, right: 12, left: small ? 12 : 0, bottom: 4 }}>
+      <Plot width={width} height={height} data={rows} role="img" aria-label={svgLabel} margin={{ top: 8, right: 12, left: small ? 12 : 0, bottom: 4 }}>
         {!small && <CartesianGrid strokeDasharray="5 5" stroke="currentColor" strokeOpacity={0.12} />}
         {small ? <XAxis dataKey="label" tick={axisTick} axisLine={false} tickLine={false} /> : categoryAxis}
         <YAxis tick={axisTick} axisLine={false} tickLine={false} width={small ? 0 : 56} hide={small} tickFormatter={tickFormatter} domain={numberDomain} />
         <Tooltip formatter={tooltipFormatter} />
         {chart.datasets.map((dataset, datasetIndex) => {
           const stroke = seriesColor(dataset, datasetIndex)
+          const hasLinks = dataset.urls.some(Boolean) || chart.urls.some(Boolean)
+          const dot = (props: Omit<PointDotProps, 'datasetIndex' | 'chart' | 'radius' | 'onNavigate'> & { key?: React.Key }) => {
+            const { key, ...rest } = props
+            return <PointDot key={key} {...rest} stroke={stroke} datasetIndex={datasetIndex} chart={chart} radius={small ? 2.5 : 3.5} onNavigate={navigate} />
+          }
+          if (area) {
+            return (
+              <Area
+                key={datasetIndex}
+                type="monotone"
+                dataKey={`d${datasetIndex}`}
+                name={`d${datasetIndex}`}
+                stackId={variant === 'stackedArea' ? 'total' : undefined}
+                stroke={stroke}
+                fill={stroke}
+                fillOpacity={0.3}
+                dot={hasLinks ? dot : false}
+                activeDot={!hasLinks}
+                hide={hidden.has(datasetIndex)}
+                isAnimationActive={false}
+                connectNulls={false}
+              />
+            )
+          }
           return (
             <Line
               key={datasetIndex}
-              type="monotone"
+              type={variant === 'step' ? 'stepAfter' : 'monotone'}
               dataKey={`d${datasetIndex}`}
               name={`d${datasetIndex}`}
               stroke={stroke}
@@ -774,15 +803,12 @@ export function QqqChartWidget({ widgetMetaData, data, variant }: QqqChartWidget
               hide={hidden.has(datasetIndex)}
               isAnimationActive={false}
               connectNulls={false}
-              dot={(props: Omit<PointDotProps, 'datasetIndex' | 'chart' | 'radius' | 'onNavigate'> & { key?: React.Key }) => {
-                const { key, ...rest } = props
-                return <PointDot key={key} {...rest} stroke={stroke} datasetIndex={datasetIndex} chart={chart} radius={small ? 2.5 : 3.5} onNavigate={navigate} />
-              }}
-              activeDot={{ r: small ? 4 : 5 }}
+              dot={dot}
+              activeDot={hasLinks ? false : { r: small ? 4 : 5 }}
             />
           )
         })}
-      </LineChart>
+      </Plot>
     )
     // a line chart names its series in badges above the chart, one series too (Material DefaultLineChart)
     if (!small) topLegend = seriesLegend('top')

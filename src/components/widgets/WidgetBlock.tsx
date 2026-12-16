@@ -99,6 +99,8 @@ interface WidgetBlockProps {
   onReload?: () => void
   /** Export callback; the button shows when metadata enables export. */
   onExport?: () => void
+  /** Host actions for this widget, alongside its own dropdowns and reload control. */
+  headerActions?: React.ReactNode
   /** Specialized export control rendered in the existing header position. */
   exportControl?: React.ReactNode
   /** Status text from the last export attempt (e.g. nothing to export). */
@@ -125,7 +127,7 @@ interface WidgetBlockProps {
  */
 export function WidgetBlock({
   widgetMetaData, data, isLoading = false, isFetching = false, isError = false, error = null, onReload, onExport,
-  exportMessage, exportControl, dropdowns, onDropdownChange, children, className, bare = false, hideReload = false,
+  exportMessage, exportControl, headerActions, dropdowns, onDropdownChange, children, className, bare = false, hideReload = false,
 }: WidgetBlockProps) {
   const { name } = widgetMetaData
   // h2 on an app home (directly under the page's h1), h3 for a widget nested in another
@@ -257,6 +259,7 @@ export function WidgetBlock({
             />
           ))}
 
+          {open && !deniedByData && headerActions}
           {canExport && !data?.dropdownNeedsSelectedText && exportControl}
           {canExport && !exportControl && onExport && (
             <button
