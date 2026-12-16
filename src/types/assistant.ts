@@ -212,6 +212,8 @@ export interface AssistantPendingActionRender {
 /** A pending action's state on the server. */
 export interface AssistantPendingAction {
   id: number
+  /** Current, authorized detail returned by the individual action endpoint. */
+  changes?: AssistantPendingActionRender['changes']
   status: 'PENDING' | 'RUNNING' | 'EXECUTED' | 'FAILED' | 'REJECTED' | 'EXPIRED'
   toolName: string
   tableName: string

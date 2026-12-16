@@ -38,7 +38,7 @@ import { internalAppHref } from '@/lib/utils/assistant-links'
 import { getErrorMessage } from '@/lib/utils/error-utils'
 
 /** What a card's write is, by the verb its confirm button shows. */
-type ActionVerb = 'create' | 'save' | 'delete' | 'run'
+type ActionVerb = 'create' | 'save' | 'delete' | 'run' | 'draft' | 'publish' | 'script'
 
 /**
  * What a card says with each verb: on its confirm button, while the write runs, once it is done
@@ -50,6 +50,9 @@ type ActionVerb = 'create' | 'save' | 'delete' | 'run'
 const VERB_TEXT: Record<ActionVerb, { label: string; running: string; done: string; notDone: string; failed: string }> = {
   create: { label: 'Create', running: 'Creating…', done: 'Created', notDone: 'Not created', failed: 'Create failed' },
   save: { label: 'Save', running: 'Saving…', done: 'Saved', notDone: 'Not saved', failed: 'Save failed' },
+  draft: { label: 'Save draft', running: 'Saving draft…', done: 'Draft saved', notDone: 'Draft not saved', failed: 'Draft not saved' },
+  publish: { label: 'Publish', running: 'Publishing…', done: 'Published', notDone: 'Not published', failed: 'Not published' },
+  script: { label: 'Confirm script action', running: 'Applying script action…', done: 'Script action completed', notDone: 'Script action failed', failed: 'Script action failed' },
   delete: { label: 'Delete', running: 'Deleting…', done: 'Deleted', notDone: 'Not deleted', failed: 'Delete failed' },
   run: { label: 'Run', running: 'Running…', done: 'Run finished', notDone: 'Not run', failed: 'Run failed' },
 }
@@ -183,6 +186,44 @@ function RecordSet({ records, total, noun }: { records: AssistantPendingActionRe
 }
 
 /**
+ * Request a review each time the reader opens it. Closing the panel discards
+ * the result, including any script source that was authorized for this request.
+ *
+ * @param props - The proposal identified by the current message.
+ * @param props.render - The card whose details are being requested.
+ * @returns A scrollable plain-text review, or a safe fallback.
+ */
+function ProposalDetails({ render }: { render: AssistantPendingActionRender }) {
+  const [detail, setDetail] = useState<string | null>(null)
+  const { actionId, actionKind, summary } = render
+  useEffect(() => {
+    let live = true
+    getAssistantAction(actionId)
+      .then((current) => {
+        if (!live) return
+        const match = current.id === actionId && current.toolName === actionKind &&
+          current.status === 'PENDING' && current.summary === summary
+        const value = match && current.changes?.find((item) => item.field === 'Review')?.value
+        setDetail(typeof value === 'string' ? value : '')
+      })
+      .catch(() => { if (live) setDetail('') })
+    return () => { live = false }
+  }, [actionId, actionKind, summary])
+
+  if (detail === null) return <p role="status">Loading details…</p>
+  if (!detail) return <p role="status">Details unavailable. Check your access or request a fresh proposal.</p>
+  return (
+    <pre
+      role="region"
+      aria-label="Proposal details"
+      tabIndex={0}
+      className="mt-2 max-h-72 overflow-y-auto whitespace-pre-wrap rounded border border-border bg-muted/40 p-2 [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-ring"
+      data-qqq-id="assistant-proposal-details"
+    >{detail}</pre>
+  )
+}
+
+/**
  * The confirmation card of one proposed write.
  *
  * @param props - Component properties.
@@ -191,6 +232,7 @@ function RecordSet({ records, total, noun }: { records: AssistantPendingActionRe
  */
 export default function AssistantPendingActionCard({ render }: { render: AssistantPendingActionRender }) {
   const [action, setAction] = useState<AssistantPendingAction | null>(null)
+  const [reviewId, setReviewId] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const queryClient = useQueryClient()
@@ -199,7 +241,7 @@ export default function AssistantPendingActionCard({ render }: { render: Assista
     let live = true
     getAssistantAction(render.actionId)
       .then((loaded) => {
-        if (live) setAction(loaded)
+        if (live) setAction({ ...loaded, changes: undefined })
       })
       .catch((e: unknown) => {
         if (live) setError(getErrorMessage(e, 'Could not load this action.'))
@@ -221,7 +263,12 @@ export default function AssistantPendingActionCard({ render }: { render: Assista
   const Icon = deletes ? Trash2 : render.toolName === 'create_record' ? Plus : PencilLine
   const runsOther = isSet && render.actionKind === 'process_run' && !deletes && !(render.processName ?? '').endsWith(BULK_EDIT_SUFFIX)
   // one verb for the button and for every status text, so a delete never reads as a save
-  const verb: ActionVerb = deletes ? 'delete' : runsOther ? 'run' : render.toolName === 'create_record' ? 'create' : 'save'
+  let verb: ActionVerb = deletes ? 'delete' : runsOther ? 'run' : render.toolName === 'create_record' ? 'create' : 'save'
+  if (!isSet && render.toolName === 'update_record') {
+    if (render.actionKind === 'studio_save_draft') verb = 'draft'
+    else if (render.actionKind === 'studio_publish') verb = 'publish'
+    else if (render.actionKind === 'studio_script') verb = 'script'
+  }
   const verbText = VERB_TEXT[verb]
   // the number being confirmed is on the control itself
   const confirmText = !isSet ? verbText.label : verb === 'run' ? `Run on ${total}` : `${verbText.label} ${total}`
@@ -231,7 +278,11 @@ export default function AssistantPendingActionCard({ render }: { render: Assista
   // the strip of the buttons is drawn only while it holds something: the buttons, or the result link
   const hasFooter = pending || Boolean(resultLink)
   // and the heading draws its rule only above something
-  const hasBody = render.changes.length > 0 || isSet || Boolean(message) || hasFooter
+  const reviewable = verb === 'draft' || verb === 'publish' || verb === 'script'
+  const reviewing = reviewId === render.actionId
+  // Older Assistant messages included source in their saved script preview.
+  const changes = verb === 'script' || reviewing ? [] : render.changes
+  const hasBody = changes.length > 0 || isSet || Boolean(message) || hasFooter
   const tone = status === 'EXECUTED' ? 'text-emerald-700 dark:text-emerald-400' : status === 'FAILED' ? 'text-destructive' : 'text-muted-foreground'
 
   /**
@@ -240,6 +291,7 @@ export default function AssistantPendingActionCard({ render }: { render: Assista
    * @param confirm - True to run the write.
    */
   async function decide(confirm: boolean) {
+    setReviewId(null)
     setBusy(true)
     setError(null)
     try {
@@ -249,7 +301,7 @@ export default function AssistantPendingActionCard({ render }: { render: Assista
       if (decided.status === 'EXECUTED') await queryClient.invalidateQueries()
     } catch (e) {
       setError(getErrorMessage(e, confirm ? 'The action could not be completed.' : 'The action could not be cancelled.'))
-      getAssistantAction(render.actionId).then(setAction).catch(() => undefined)
+      getAssistantAction(render.actionId).then((loaded) => setAction({ ...loaded, changes: undefined })).catch(() => undefined)
     } finally {
       setBusy(false)
     }
@@ -267,15 +319,34 @@ export default function AssistantPendingActionCard({ render }: { render: Assista
           </p>
         </div>
       </div>
-      {render.changes.length > 0 && (
-        <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-3 gap-y-1 px-3 py-2 text-xs">
-          {render.changes.map((change) => (
-            <React.Fragment key={change.field}>
-              <dt className="truncate text-muted-foreground">{change.label}</dt>
-              <dd className="break-words text-foreground">{change.value ?? <span className="text-muted-foreground">(empty)</span>}</dd>
+      {changes.length > 0 && (
+        <dl
+          {...(reviewable ? { tabIndex: 0, 'aria-label': 'Proposed changes' } : {})}
+          className={`grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-3 gap-y-1 px-3 py-2 text-xs${reviewable ? ' max-h-72 overflow-y-auto [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-ring' : ''}`}
+        >
+          {changes.map((change, index) => (
+            <React.Fragment key={`${index}-${change.field}`}>
+              <dt className={reviewable ? 'max-w-24 text-muted-foreground' : 'truncate text-muted-foreground'}>{change.label}</dt>
+              <dd className="break-words text-foreground">
+                {change.value ?? <span className="text-muted-foreground">(empty)</span>}
+              </dd>
             </React.Fragment>
           ))}
         </dl>
+      )}
+      {reviewable && pending && !busy && (
+        <div className="min-w-0 px-3 py-2 text-xs">
+          <button
+            type="button"
+            aria-expanded={reviewing}
+            onClick={() => setReviewId(reviewing ? null : render.actionId)}
+            className="rounded font-medium text-primary hover:underline pointer-coarse:min-h-11 focus-visible:ring-2 focus-visible:ring-ring"
+            data-qqq-id="assistant-proposal-review"
+          >
+            {reviewing ? 'Hide details' : 'Review details'}
+          </button>
+          {reviewing && <ProposalDetails key={render.actionId} render={render} />}
+        </div>
       )}
       {isSet && <RecordSet records={records} total={total} noun={noun} />}
       {message && (

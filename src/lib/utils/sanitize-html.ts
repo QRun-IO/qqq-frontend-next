@@ -93,6 +93,7 @@ export function sanitizeHtml(html: string | null | undefined, options: SanitizeH
 export function htmlPlainText(html: string): string {
   if (!html || typeof window === 'undefined') return ''
   const fragment = instance().sanitize(html, { FORBID_TAGS: FORBIDDEN_TAGS, RETURN_DOM_FRAGMENT: true })
+  if (!fragment) return ''
   for (const block of fragment.querySelectorAll('p, div, br, li, h1, h2, h3, h4, h5, h6')) {
     block.before(document.createTextNode(' '))
     block.after(document.createTextNode(' '))

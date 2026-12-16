@@ -62,6 +62,29 @@ function serve(confirmStatus: 'EXECUTED' | 'FAILED' = 'EXECUTED') {
 }
 
 describe('AssistantPendingActionCard', () => {
+  it('requests fresh Studio details on each opening and never replays a saved script', async () => {
+    const proposal = { ...RENDER, toolName: 'update_record' as const, actionKind: 'studio_script', summary: 'Save revision',
+      changes: [{ field: 'main.ts', label: 'main.ts', value: 'Old private script' }] }
+    const source = 'main.ts\n  const text = "<b>Source</b>"'
+    let calls = 0
+    server.use(http.get('*/assistant/actions/7', () => {
+      calls++
+      return HttpResponse.json({ id: 7, status: 'PENDING', toolName: proposal.actionKind, summary: proposal.summary,
+        changes: calls <= 2 ? [{ field: 'Review', label: 'Review', value: source }] : [] })
+    }))
+    render(<QueryClientProvider client={new QueryClient()}><AssistantPendingActionCard render={proposal} /></QueryClientProvider>)
+    await waitFor(() => expect(calls).toBe(1))
+    expect(screen.queryByText(/Old private script|const text/)).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Review details' }))
+    expect((await screen.findByRole('region', { name: 'Proposal details' })).textContent).toBe(source)
+    await userEvent.click(screen.getByRole('button', { name: 'Hide details' }))
+    expect(screen.queryByText(/const text/)).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Review details' }))
+    expect(await screen.findByText(/Details unavailable/)).toBeInTheDocument()
+    expect(screen.queryByText(/Old private script|const text/)).toBeNull()
+    expect(calls).toBe(3)
+  })
+
   it('shows the proposed change and runs it only when confirmed', async () => {
     const calls = serve()
     const { container } = render(<QueryClientProvider client={new QueryClient()}><AssistantPendingActionCard render={RENDER} /></QueryClientProvider>)
@@ -459,6 +482,9 @@ describe('AssistantPendingActionCard status texts', () => {
     ['a delete of one record', oneRecord('delete_record'), 'Delete', 'Deleting…', 'Deleted', 'Not deleted'],
     ['a bulk delete', setRender(27), 'Delete 27', 'Deleting…', 'Deleted', 'Delete failed'],
     ['a save of one record', oneRecord('update_record'), 'Save', 'Saving…', 'Saved', 'Not saved'],
+    ['a Studio draft', { ...oneRecord('update_record'), actionKind: 'studio_save_draft' }, 'Save draft', 'Saving draft…', 'Draft saved', 'Draft not saved'],
+    ['a Studio release', { ...oneRecord('update_record'), actionKind: 'studio_publish' }, 'Publish', 'Publishing…', 'Published', 'Not published'],
+    ['an isolated script action', { ...oneRecord('update_record'), actionKind: 'studio_script' }, 'Confirm script action', 'Applying script action…', 'Script action completed', 'Script action failed'],
     ['a bulk edit', setRender(27, { processName: 'printer.bulkEdit' }), 'Save 27', 'Saving…', 'Saved', 'Save failed'],
     ['a create', oneRecord('create_record', { recordId: null }), 'Create', 'Creating…', 'Created', 'Not created'],
     ['a run of another process', setRender(27, { processName: 'reprintLabels' }), 'Run on 27', 'Running…', 'Run finished', 'Run failed'],
