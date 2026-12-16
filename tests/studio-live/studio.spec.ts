@@ -27,9 +27,9 @@ test.beforeEach(async ({ context, baseURL }) => {
 
 function standardForms(page: Page) {
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
-  const select = async (name: string | RegExp, choice: RegExp) => {
+  const select = async (name: string | RegExp, choice: string | RegExp) => {
     await page.getByRole('combobox', { name }).click()
-    await page.getByRole('option', { name: choice }).click()
+    await page.getByRole('option', { name: choice, exact: typeof choice === 'string' }).click()
   }
   const retain = async (changes: string) => {
     await click('Next')
@@ -54,19 +54,36 @@ async function apply(page: Page, expected: string, publish = false) {
   await expect(page.getByText(publish ? /Revision [0-9]+ published\./ : /Draft retained/)).toBeVisible()
 }
 
-async function draft(page: Page, label: string, columns: string) {
+type Column = { name: string; type?: RegExp; required?: boolean; searchable?: boolean; index?: RegExp }
+
+async function draft(page: Page, label: string, columns: Column[]) {
   await page.goto('/app/studio')
   await page.getByRole('button', { name: 'Actions', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Draft a private table' }).click()
   await page.getByRole('textbox', { name: 'Table name', exact: false }).fill(label)
-  await page.getByRole('textbox', { name: /Text columns/ }).fill(columns)
+  const { click } = standardForms(page)
+  for (const [position, column] of columns.entries()) {
+    if (position > 0) await click('Add new')
+    const row = page.locator(`[data-qqq-id="row-builder-row-studioNewColumns-${position}"]`)
+    await row.getByRole('textbox', { name: /Column name/ }).fill(column.name)
+    if (column.type) {
+      await row.getByRole('combobox', { name: /Data type/ }).click()
+      await page.getByRole('option', { name: column.type }).click()
+    }
+    if (column.required) await row.getByRole('checkbox', { name: /Required/ }).check()
+    if (column.searchable) await row.getByRole('checkbox', { name: /Searchable/ }).check()
+    if (column.index) {
+      await row.getByRole('combobox', { name: /Index/ }).click()
+      await page.getByRole('option', { name: column.index }).click()
+    }
+  }
   await page.screenshot({ path: test.info().outputPath('01-create-table.png') })
   await apply(page, label, true)
 }
 
 async function addColumn(page: Page, app: string, label: string, type: RegExp) {
   await page.goto('/app/studioAddColumn')
-  await page.getByRole('textbox', { name: /App name or key/ }).fill(app)
+  await standardForms(page).select(/^Table\b/, app)
   await page.getByRole('textbox', { name: /Column name/ }).fill(label)
   await standardForms(page).select('Data type', type)
   await apply(page, label)
@@ -81,8 +98,15 @@ test('query, filter and open designs and linked records with the stock QQQ scree
   for (const name of ['Toggle advanced filter panel', 'Actions', 'Saved views', 'Export records', 'Table view', 'Card view', 'Select display density', 'Refresh data']) {
     await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
   }
+  const records = page.getByRole('button', { name: /Design records/i })
+  await expect(records).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByRole('button', { name: /Tables and columns/i })).toHaveAttribute('aria-expanded', 'false')
   await page.screenshot({ path: test.info().outputPath('00-studio-query.png') })
-  await draft(page, 'Deliveries', 'Reference, Carrier')
+  await draft(page, 'Deliveries', [
+    { name: 'Reference', required: true, searchable: true, index: /^Unique across the table$/ },
+    { name: 'Carrier' },
+    { name: 'Arrival', type: /^Date and time$/ },
+  ])
   await page.goto('/app/studio')
   const search = page.getByPlaceholder('Search Studio...')
   const row = designRow(page, 'Deliveries')
@@ -100,7 +124,7 @@ test('query, filter and open designs and linked records with the stock QQQ scree
   await expect(page.getByRole('main')).toContainText('Deliveries')
   await page.screenshot({ path: test.info().outputPath('03-studio-record.png') })
   await page.goto('/app/studioAddChild')
-  await page.getByRole('textbox', { name: /App name or key/ }).fill('Deliveries')
+  await standardForms(page).select(/^Parent table\b/, /^Deliveries$/)
   await page.getByRole('textbox', { name: /Child table name/ }).fill('Pallets')
   await page.getByRole('textbox', { name: /First column name/ }).fill('Code')
   await page.getByRole('checkbox', { name: /Required/ }).check()
@@ -148,7 +172,7 @@ test('query, filter and open designs and linked records with the stock QQQ scree
   }
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/app/studioReview')
-  await page.getByRole('textbox', { name: /App name or key/ }).fill('Deliveries')
+  await standardForms(page).select(/^App\b/, /^Deliveries · revision/)
   await standardForms(page).click('Next')
   await expect(page.locator('[data-qqq-id="process-view-value-overview"]')).toContainText('one-to-many')
   const main = page.getByRole('main')
@@ -198,7 +222,7 @@ test('the Assistant requires separate draft and publish approvals', async ({ pag
   await expect(details).toContainText('one-to-many')
   await expect(details).toContainText('Multiply Units by 12')
   await expect(details.locator('span').first()).toHaveCSS('white-space', 'pre-wrap')
-  await expect(review.getByRole('button', { name: 'Publish' })).toHaveCount(0)
+  await expect(review.getByRole('main').getByRole('button', { name: /publish/i })).toHaveCount(0)
   await review.screenshot({ path: test.info().outputPath('08-review-summary.png'), fullPage: true })
   await review.close()
   await expect(consent).toBeEnabled()
@@ -221,12 +245,21 @@ test('a builder hands one shared revision to a separate publisher', async ({ con
   test.setTimeout(150_000)
   await context.addCookies([{ name: 'sessionId', value: 'second-builder', url: baseURL! }])
   const { click, select } = standardForms(page)
-  await draft(page, 'Inspections', 'Location')
+  await draft(page, 'Inspections', [{ name: 'Location', searchable: true }])
   await page.goto('/app/studioChangeAccess')
   await select('App and access', /Read Inspections/)
   await page.getByRole('textbox', { name: /User, group or role ID/ }).fill('bob')
   await page.getByRole('checkbox', { name: /Also allow editing/ }).check()
-  await apply(page, 'Shared publishing permission required')
+  const reviewWithoutPublishing = async (change: string) => {
+    await click('Next')
+    const summary = page.locator('[data-qqq-id="process-view-value-overview"]')
+    await expect(summary).toContainText('Shared publishing permission required')
+    await expect(summary).toContainText(change)
+    await expect(page.getByRole('button', { name: 'Next', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('checkbox', { name: /Publish this revision/ })).toHaveCount(0)
+    await click('Return')
+  }
+  await reviewWithoutPublishing('USER bob')
   await page.goto('/app/studioRequestPublication')
   await page.getByRole('combobox', { name: 'Saved revision' }).click()
   await page.getByRole('option', { name: /Inspections.*revision 2/ }).click()
@@ -276,7 +309,7 @@ test('a builder hands one shared revision to a separate publisher', async ({ con
 
   await page.goto('/app/studioRemoveAccess')
   await select('Permission to remove', /Stop editing records.*USER bob.*Inspections.*revision 2/)
-  await apply(page, 'Revoke USER bob')
+  await reviewWithoutPublishing('Revoke USER bob')
   await page.goto('/app/studio')
   await expect(designRow(page, 'Inspections')).toContainText('Live with draft changes')
 })
@@ -284,7 +317,7 @@ test('a builder hands one shared revision to a separate publisher', async ({ con
 test('build a process with the stock step forms and inspect its records', async ({ page }) => {
   test.setTimeout(150_000)
   const { select, retain } = standardForms(page)
-  await draft(page, 'Stock counts', 'Reference')
+  await draft(page, 'Stock counts', [{ name: 'Reference', searchable: true }])
   for (const field of ['Cases', 'Units', 'Pack size']) await addColumn(page, 'Stock counts', field, /^Whole number$/)
   await page.goto('/app/studioNewProcess')
   await select('Record to create or update', /^Update Units on selected record · Stock counts$/)
@@ -314,7 +347,7 @@ test('build a process with the stock step forms and inspect its records', async 
 test('link an existing appointment and make a check code unique per appointment', async ({ page }) => {
   test.setTimeout(150_000)
   const { select, retain } = standardForms(page)
-  await draft(page, 'Dock checks', 'Code')
+  await draft(page, 'Dock checks', [{ name: 'Code' }])
   await page.goto('/app/studioAddLink')
   await select('Table receiving the new column', /^Dock checks · Dock checks$/)
   await select('Link to records in', /^Appointments · Existing table/)
