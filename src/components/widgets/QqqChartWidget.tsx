@@ -43,6 +43,7 @@ import {
   Cell,
   Line,
   LineChart,
+  LabelList,
   Pie,
   PieChart,
   ReferenceLine,
@@ -70,6 +71,8 @@ export interface QqqChartWidgetProps {
   data: QqqChartPayload
   /** How to draw the payload, resolved from the widget type. */
   variant: QqqChartVariant
+  /** Omit the default date when the containing view reports freshness. */
+  showAsOf?: boolean
 }
 
 /** A dataset after runtime validation. */
@@ -288,15 +291,16 @@ function useChartNavigation(): (url: string) => void {
  * @param props.href - Destination.
  * @param props.children - Link content.
  * @param props.qqqId - Optional `data-qqq-id`.
+ * @param props.label - Accessible label when the visible value needs a category.
  * @returns The link element.
  */
-function ChartLink({ href, children, qqqId }: { href: string; children: React.ReactNode; qqqId?: string }) {
+function ChartLink({ href, children, qqqId, label }: { href: string; children: React.ReactNode; qqqId?: string; label?: string }) {
   const safe = toSafeUrl(href)
   if (safe === null) return <span data-qqq-id={qqqId}>{children}</span>
   if (safe.kind === 'external') {
-    return <a href={safe.href} className="hover:underline" data-qqq-id={qqqId}>{children}</a>
+    return <a href={safe.href} aria-label={label} className="hover:underline" data-qqq-id={qqqId}>{children}</a>
   }
-  return <Link href={safe.href} prefetch={false} className="hover:underline" data-qqq-id={qqqId}>{children}</Link>
+  return <Link href={safe.href} aria-label={label} prefetch={false} className="hover:underline" data-qqq-id={qqqId}>{children}</Link>
 }
 
 /**
@@ -409,13 +413,15 @@ function ChartLegend({ items, widgetName, hidden, onToggle, placement = 'bottom'
  *
  * @param props - Component properties.
  * @param props.active - Whether the tooltip is active.
+ * @param props.heading - Category shared by the hovered values.
  * @param props.lines - Lines to show, from the hovered entries.
  * @returns The tooltip box, or null when inactive.
  */
-function ChartTooltipBox({ active, lines }: { active?: boolean; lines: string[] }) {
+function ChartTooltipBox({ active, heading, lines }: { active?: boolean; heading?: string; lines: string[] }) {
   if (!active || lines.length === 0) return null
   return (
-    <div className="rounded-md border border-border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md" data-qqq-id="chart-tooltip">
+    <div className="max-w-56 whitespace-normal break-words rounded-md border border-border bg-popover px-3 py-2 text-xs tabular-nums text-popover-foreground shadow-md" data-qqq-id="chart-tooltip">
+      {heading && <p className="mb-1 font-semibold">{heading}</p>}
       {lines.map((line, index) => <p key={index}>{line}</p>)}
     </div>
   )
@@ -602,7 +608,7 @@ function PointDot({ cx, cy, index = 0, value, stroke, datasetIndex, chart, radiu
  * @param props - See {@link QqqChartWidgetProps}.
  * @returns The rendered chart.
  */
-export function QqqChartWidget({ widgetMetaData, data, variant }: QqqChartWidgetProps) {
+export function QqqChartWidget({ widgetMetaData, data, variant, showAsOf = true }: QqqChartWidgetProps) {
   const widgetName = widgetMetaData.name
   const navigate = useChartNavigation()
   const [containerRef, width, chartElement] = useContainerWidth()
@@ -672,9 +678,20 @@ export function QqqChartWidget({ widgetMetaData, data, variant }: QqqChartWidget
   const tickFormatter = (value: number) => (currency
     ? value.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })
     : value.toLocaleString('en-US'))
-  const tooltipFormatter = (value: number, name: string) => {
-    const index = Number(String(name).replace(/^d/, ''))
-    return [formatValue(typeof value === 'number' ? value : toNumber(value), currency), chart.datasets[index]?.label ?? name]
+  const wholeNumbers = !currency && allValues.every(Number.isSafeInteger)
+  const seriesTooltip = ({ active, payload }: { active?: boolean; payload?: TooltipEntry[] }) => {
+    const category = (payload?.[0]?.payload as { label?: string } | undefined)?.label
+    return (
+      <ChartTooltipBox
+        active={active}
+        heading={category}
+        lines={(payload ?? []).map(entry => {
+          const series = chart.datasets[Number(String(entry.dataKey).replace(/^d/, ''))]
+          const value = formatValue(toNumber(entry.value), currency)
+          return series ? `${series.label}: ${value}` : value
+        })}
+      />
+    )
   }
   const axisTick = { fontSize: 11, fill: 'currentColor', opacity: 0.75 }
   const svgLabel = `${chartName} chart`
@@ -764,8 +781,8 @@ export function QqqChartWidget({ widgetMetaData, data, variant }: QqqChartWidget
       <Plot width={width} height={height} data={rows} role="img" aria-label={svgLabel} margin={{ top: 8, right: 12, left: small ? 12 : 0, bottom: 4 }}>
         {!small && <CartesianGrid strokeDasharray="5 5" stroke="currentColor" strokeOpacity={0.12} />}
         {small ? <XAxis dataKey="label" tick={axisTick} axisLine={false} tickLine={false} /> : categoryAxis}
-        <YAxis tick={axisTick} axisLine={false} tickLine={false} width={small ? 0 : 56} hide={small} tickFormatter={tickFormatter} domain={numberDomain} />
-        <Tooltip formatter={tooltipFormatter} />
+        <YAxis tick={axisTick} axisLine={false} tickLine={false} width={small ? 0 : 56} hide={small} tickFormatter={tickFormatter} domain={numberDomain} allowDecimals={!wholeNumbers} />
+        <Tooltip content={seriesTooltip} cursor={{ stroke: 'var(--color-border)' }} />
         {chart.datasets.map((dataset, datasetIndex) => {
           const stroke = seriesColor(dataset, datasetIndex)
           const hasLinks = dataset.urls.some(Boolean) || chart.urls.some(Boolean)
@@ -816,45 +833,34 @@ export function QqqChartWidget({ widgetMetaData, data, variant }: QqqChartWidget
   } else {
     const horizontal = variant === 'horizontalBar'
     const stacked = variant === 'stackedBar'
+    // Short series have space for exact values. Keep dense charts and long labels legible.
+    const showValues = !horizontal && !stacked && !multiSeries && wholeNumbers && !hasNegative &&
+      allValues.every(value => (formatValue(value, false).length + 2) * 8 <= (width - 68) / rows.length)
+    const linkedValues = showValues && chart.labels.some((_, index) => chartUrlKind(pointUrl(chart, 0, index) ?? ''))
     drawing = (
       <BarChart
         width={width}
         height={height}
         data={rows}
         layout={horizontal ? 'vertical' : 'horizontal'}
-        role="img"
+        role={linkedValues ? 'group' : 'img'}
         aria-label={svgLabel}
-        margin={{ top: 8, right: 12, left: 0, bottom: 4 }}
+        margin={{ top: showValues ? 24 : 8, right: 12, left: 0, bottom: 4 }}
+        maxBarSize={horizontal ? 36 : 80}
       >
-        <CartesianGrid strokeDasharray="3 3" stroke="currentColor" strokeOpacity={0.1} />
+        <CartesianGrid vertical={horizontal} horizontal={!horizontal} strokeDasharray="3 3" stroke="var(--color-border)" />
         {/* Recharts discovers axes among direct children only (no fragments) */}
         {horizontal
-          ? <XAxis type="number" tick={axisTick} axisLine={false} tickLine={false} tickFormatter={tickFormatter} domain={numberDomain} />
+          ? <XAxis type="number" allowDecimals={!wholeNumbers} tick={axisTick} axisLine={false} tickLine={false} tickFormatter={tickFormatter} domain={numberDomain} />
           : categoryAxis}
         {horizontal
           ? <YAxis type="category" dataKey="label" tick={axisTick} axisLine={false} tickLine={false} width={88} />
           : <YAxis tick={axisTick} axisLine={false} tickLine={false} width={56} tickFormatter={tickFormatter} domain={numberDomain}
-            allowDecimals={!stacked} />}
+            allowDecimals={!wholeNumbers} />}
         {hasNegative && (horizontal
           ? <ReferenceLine x={0} stroke="currentColor" strokeOpacity={0.4} />
           : <ReferenceLine y={0} stroke="currentColor" strokeOpacity={0.4} />)}
-        {stacked ? (
-          // Material's stacked tooltip names only the hovered dataset
-          <Tooltip
-            shared={false}
-            content={({ active, payload }: { active?: boolean; payload?: TooltipEntry[] }) => (
-              <ChartTooltipBox
-                active={active}
-                lines={(payload ?? []).map((entry) => {
-                  const category = String((entry.payload as { label?: unknown } | undefined)?.label ?? '')
-                  const seriesLabel = chart.datasets[Number(String(entry.dataKey).replace(/^d/, ''))]?.label ?? ''
-                  const value = formatValue(typeof entry.value === 'number' ? entry.value : toNumber(entry.value), currency)
-                  return `${seriesLabel.startsWith(category) ? category : seriesLabel}: ${value}`
-                })}
-              />
-            )}
-          />
-        ) : <Tooltip formatter={tooltipFormatter} />}
+        <Tooltip shared={!stacked} cursor={false} isAnimationActive={false} content={seriesTooltip} />
         {chart.datasets.map((dataset, datasetIndex) => (
           <Bar
             key={datasetIndex}
@@ -872,6 +878,27 @@ export function QqqChartWidget({ widgetMetaData, data, variant }: QqqChartWidget
               if (url) navigate(url)
             }}
           >
+            {showValues && (
+              <LabelList
+                dataKey={`d${datasetIndex}`}
+                content={({ x, y, width: barWidth, index }) => {
+                  if (index === undefined) return null
+                  const value = dataset.data[index]
+                  if (value == null) return null
+                  const url = pointUrl(chart, datasetIndex, index)
+                  const formatted = formatValue(value, false)
+                  const text = (
+                    <text x={Number(x) + Number(barWidth) / 2} y={Number(y) - 8} textAnchor="middle"
+                      className="fill-foreground text-xs font-medium tabular-nums">
+                      {formatted}
+                    </text>
+                  )
+                  return url && toSafeUrl(url)
+                    ? <ChartLink href={url} label={`${chart.labels[index]}, ${dataset.label} ${formatted}`}>{text}</ChartLink>
+                    : text
+                }}
+              />
+            )}
             {chart.labels.map((label, pointIndex) => (
               <Cell
                 key={`${label}-${pointIndex}`}
@@ -899,7 +926,7 @@ export function QqqChartWidget({ widgetMetaData, data, variant }: QqqChartWidget
         <p className="mt-3 text-sm font-semibold text-card-foreground" data-qqq-id={`chart-title-${widgetName}`}>{title}</p>
       )}
       {descriptionElement}
-      {widgetMetaData.type === 'barChart' && <AsOfLine widgetName={widgetName} />}
+      {showAsOf && widgetMetaData.type === 'barChart' && <AsOfLine widgetName={widgetName} />}
       <ChartDataTable chart={chart} caption={`${chartName} data`} currency={currency} widgetName={widgetName} />
     </div>
   )

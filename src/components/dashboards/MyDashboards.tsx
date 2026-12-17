@@ -19,6 +19,7 @@
 import { useSearchParams } from 'next/navigation'
 import { ShareGrantForm } from '@/components/sharing/ShareGrantForm'
 import { MetadataInput } from '@/components/forms/MetadataInput'
+import { humanizeSegment } from '@/components/layout/Breadcrumbs'
 import { BackLink } from '@/components/layout/BackLink'
 import { drillHref } from '@/lib/utils/data-analysis'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -327,6 +328,38 @@ export function MyDashboards({ libraryHref }: { libraryHref?: string } = {}) {
       (field.options?.find((o) => o.value === field.value)?.label ?? field.value)
   )
   const filter = actions.find((action) => action.id === (board ? 'filter' : 'search'))
+  const hasFilters = !!filter && fields.length > 0
+  const freshness = board && lastRefresh && (
+    <span className="text-xs text-muted-foreground">
+      {error ? 'Refresh failed · Last updated' : 'Refreshed'} {lastRefresh.toLocaleTimeString()}
+    </span>
+  )
+  const refreshControls = board && (
+    <div className={cn('flex flex-wrap items-center gap-3', hasFilters && 'ml-auto')}>
+      {active.length > 0 && affected > 0 && (
+        <span className="text-xs text-muted-foreground" role="status">
+          {appliedLabels.join(' · ')} · {affected} {affected === 1 ? 'widget' : 'widgets'}
+        </span>
+      )}
+      {hasFilters && freshness}
+      <WidgetHeaderToggle
+        label="Refresh every minute"
+        checked={automatic}
+        onChange={setAutomatic}
+        qqqId="dashboard-auto-refresh"
+      />
+      {automatic && (dirty || error) && (
+        <span className="text-xs text-muted-foreground">Automatic refresh paused</span>
+      )}
+      {actions.filter((a) => a.id === 'refresh').map(button)}
+    </div>
+  )
+  const subtitle = screen?.subtitle
+  const separator = subtitle?.indexOf(' · ') ?? -1
+  const description =
+    board && subtitle && separator >= 0 && subtitle.slice(separator + 3) === screen?.title
+      ? subtitle.slice(0, separator)
+      : subtitle
   const from =
     board && screen?.dashboardId
       ? '&' + new URLSearchParams({ from: returnPath, fromLabel: screen.title })
@@ -368,8 +401,11 @@ export function MyDashboards({ libraryHref }: { libraryHref?: string } = {}) {
               {screen?.title ?? 'My Dashboards'}
             </h1>
           </div>
-          {screen?.subtitle && (
-            <p className="mt-1 text-sm text-muted-foreground">{screen.subtitle}</p>
+          {(description || (!hasFilters && freshness)) && (
+            <p className="mt-1 flex flex-wrap items-baseline gap-x-3 text-sm text-muted-foreground">
+              {description}
+              {!hasFilters && freshness}
+            </p>
           )}
           {busy && (
             <span role="status" className="sr-only">
@@ -380,6 +416,7 @@ export function MyDashboards({ libraryHref }: { libraryHref?: string } = {}) {
         </div>
         {toolbar && (
           <div className="flex flex-wrap items-center gap-2">
+            {!hasFilters && refreshControls}
             {canEdit && screen?.view && cards.length > 0 && (
               <button
                 className={buttonClass(reading ? 'primary' : 'secondary')}
@@ -427,81 +464,55 @@ export function MyDashboards({ libraryHref }: { libraryHref?: string } = {}) {
           </button>
         </div>
       )}
-      {toolbar && (
+      {toolbar && hasFilters && filter && (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          {fields.length > 0 && filter && (
-            <form
-              className={cn(
-                'flex w-full flex-wrap items-center gap-2',
-                fields.length === 1 && 'max-w-md'
-              )}
-              onSubmit={(event) => {
-                event.preventDefault()
-                run(filter)
-              }}
-            >
-              {fields.map((field) => (
-                <div
-                  key={field.key}
-                  className="flex min-w-0 max-w-full flex-1 items-center gap-2 basis-56"
-                >
-                  {board && <span className={LABEL_CLASS}>{field.label}</span>}
-                  <MetadataInput
-                    field={field}
-                    className="min-w-0 flex-1"
-                    disabled={busy}
-                    search
-                    value={values[field.key] ?? ''}
-                    onValueChange={(value) => setValues({ ...values, [field.key]: value })}
-                  />
-                </div>
-              ))}
-              <button type="submit" disabled={busy} className={buttonClass()}>
-                {filter.label}
-              </button>
-              {board && active.length > 0 && (
-                <button
-                  type="button"
+          <form
+            className={cn(
+              'flex w-full flex-wrap items-center gap-2',
+              fields.length === 1 && 'max-w-md'
+            )}
+            onSubmit={(event) => {
+              event.preventDefault()
+              run(filter)
+            }}
+          >
+            {fields.map((field) => (
+              <div
+                key={field.key}
+                className="flex min-w-0 max-w-full flex-1 items-center gap-2 basis-56"
+              >
+                {board && <span className={LABEL_CLASS}>{field.label}</span>}
+                <MetadataInput
+                  field={field}
+                  className="min-w-0 flex-1"
                   disabled={busy}
-                  className={buttonClass('secondary')}
-                  onClick={() =>
-                    void submit(
-                      filter.id,
-                      screen?.state ?? '',
-                      Object.fromEntries(fields.map((field) => [field.key, '']))
-                    )
-                  }
-                >
-                  {fields.length === 1 ? 'Clear' : 'Clear all'}
-                </button>
-              )}
-            </form>
-          )}
-          {board && (
-            <div className="ml-auto flex flex-wrap items-center gap-3">
-              {active.length > 0 && affected > 0 && (
-                <span className="text-xs text-muted-foreground" role="status">
-                  {appliedLabels.join(' · ')} · {affected} {affected === 1 ? 'widget' : 'widgets'}
-                </span>
-              )}
-              {lastRefresh && (
-                <span className="text-xs text-muted-foreground">
-                  {error ? 'Refresh failed · Last updated' : 'Refreshed'}{' '}
-                  {lastRefresh.toLocaleTimeString()}
-                </span>
-              )}
-              <WidgetHeaderToggle
-                label="Refresh every minute"
-                checked={automatic}
-                onChange={setAutomatic}
-                qqqId="dashboard-auto-refresh"
-              />
-              {automatic && (dirty || error) && (
-                <span className="text-xs text-muted-foreground">Automatic refresh paused</span>
-              )}
-              {actions.filter((a) => a.id === 'refresh').map(button)}
-            </div>
-          )}
+                  search
+                  value={values[field.key] ?? ''}
+                  onValueChange={(value) => setValues({ ...values, [field.key]: value })}
+                />
+              </div>
+            ))}
+            <button type="submit" disabled={busy} className={buttonClass()}>
+              {filter.label}
+            </button>
+            {board && active.length > 0 && (
+              <button
+                type="button"
+                disabled={busy}
+                className={buttonClass('secondary')}
+                onClick={() =>
+                  void submit(
+                    filter.id,
+                    screen?.state ?? '',
+                    Object.fromEntries(fields.map((field) => [field.key, '']))
+                  )
+                }
+              >
+                {fields.length === 1 ? 'Clear' : 'Clear all'}
+              </button>
+            )}
+          </form>
+          {refreshControls}
         </div>
       )}
       {!toolbar && screen && (
@@ -610,6 +621,12 @@ export function MyDashboards({ libraryHref }: { libraryHref?: string } = {}) {
         items={items}
         render={(meta, index) => {
           const card = cards[index]
+          const sublabel =
+            card.subtitle !== card.title
+              ? card.subtitle
+              : card.drill?.rowField
+                ? 'By ' + humanizeSegment(card.drill.rowField)
+                : undefined
           const href = drillHref(card.drill)
           const detail = card.actions?.find((a) => a.id.startsWith('detail:'))
           const query = href && from ? href + from : undefined
@@ -622,7 +639,7 @@ export function MyDashboards({ libraryHref }: { libraryHref?: string } = {}) {
           return (
             <WidgetBlock
               widgetMetaData={meta}
-              data={{ sublabel: card.subtitle }}
+              data={{ sublabel }}
               className="min-w-0"
               headerActions={
                 <>

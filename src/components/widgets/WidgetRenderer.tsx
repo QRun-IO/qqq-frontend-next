@@ -109,6 +109,8 @@ interface WidgetRendererProps {
   widgetMetaData: QWidgetMetaData
   /** The widget payload from `POST /qqq/v1/widget/{name}`. */
   data: unknown
+  /** Show the chart date when freshness is not already shown by the host. */
+  showAsOf?: boolean
   /** Record context for record-view widgets. */
   recordContext?: WidgetRecordContext
   /** Present when the widget edits inside a form (record create/edit sections, process screens). */
@@ -143,7 +145,7 @@ function isCanonicalChart(data: Record<string, unknown>): boolean {
  * @param props - Component properties.
  * @returns The rendered widget body, or an "unknown widget type" placeholder.
  */
-export function WidgetRenderer({ widgetMetaData, data, recordContext, formContext, actionCallback, widgetRegistry, childParams, onReload, dataVersion, onWidgetData }: WidgetRendererProps) {
+export function WidgetRenderer({ widgetMetaData, data, showAsOf, recordContext, formContext, actionCallback, widgetRegistry, childParams, onReload, dataVersion, onWidgetData }: WidgetRendererProps) {
   const { name } = widgetMetaData
   if (!isPlainObject(data)) return null
   const resolvedType = widgetMetaData.type ?? (typeof data.type === 'string' ? data.type : null)
@@ -152,7 +154,7 @@ export function WidgetRenderer({ widgetMetaData, data, recordContext, formContex
   if (resolvedType && CHART_VARIANTS[resolvedType] && isCanonicalChart(data)) {
     return (
       <Suspense fallback={ChartFallback}>
-        <QqqChartWidget widgetMetaData={widgetMetaData} data={data as QqqChartPayload} variant={CHART_VARIANTS[resolvedType]} />
+        <QqqChartWidget widgetMetaData={widgetMetaData} showAsOf={showAsOf} data={data as QqqChartPayload} variant={CHART_VARIANTS[resolvedType]} />
       </Suspense>
     )
   }

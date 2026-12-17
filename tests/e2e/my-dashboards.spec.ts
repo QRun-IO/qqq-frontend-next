@@ -123,6 +123,78 @@ async function enableDashboards(page: Page) {
   )
 }
 
+for (const dark of [false, true]) {
+  test(`two-category bar chart has readable values and themed hover in ${dark ? 'dark' : 'light'} mode`, async ({
+    page,
+  }) => {
+    await enableDashboards(page)
+    await page.addInitScript((value) => localStorage.setItem('qqq-dark-mode', value), String(dark))
+    await page.setViewportSize({ width: dark ? 1600 : 390, height: 850 })
+    await page.route(endpoint, (route) =>
+      route.fulfill({
+        json: {
+          view: 'board',
+          dashboardId: 'board',
+          title: 'Dispatch',
+          subtitle: 'Published 2 · Dispatch',
+          state: 'published',
+          actions: [{ id: 'refresh', label: 'Refresh' }],
+          cards: [
+            {
+              title: 'Orders',
+              subtitle: 'Orders',
+              kind: 'bar',
+              width: 6,
+              columns: ['site', 'COUNT'],
+              rows: [
+                ['A', '1'],
+                ['B', '2'],
+              ],
+              drill: { tableName: 'orders', rowField: 'site', filter: { criteria: [] } },
+              actions: [{ id: 'detail:orders', label: 'View rows' }],
+            },
+          ],
+        },
+      })
+    )
+    await page.goto('/my-dashboards/?id=board')
+    const panel = page.locator(workspace)
+    await expect(panel.locator('header').first()).toContainText('Published 2')
+    await expect(panel).not.toContainText('Published 2 · Dispatch')
+    await expect(panel.getByText('By Site')).toBeVisible()
+    await expect(panel.getByText(/^As of /)).toHaveCount(0)
+    const bars = panel.locator('.recharts-bar-rectangle path')
+    await expect(bars).toHaveCount(2)
+    await expect(panel.locator('.recharts-label-list text')).toHaveText(['1', '2'])
+    await expect(panel.locator('.recharts-yAxis .recharts-cartesian-axis-tick-value')).toHaveText([
+      '0',
+      '1',
+      '2',
+    ])
+    await bars.first().hover()
+    const tip = panel.locator('[data-qqq-id="chart-tooltip"]')
+    await expect(tip).toBeVisible()
+    await expect(tip).toContainText('Count: 1')
+    await expect(panel.locator('.recharts-tooltip-cursor')).toHaveCount(0)
+    await expect(tip).toHaveCSS(
+      'background-color',
+      await panel
+        .locator('[data-widget-type="barChart"]')
+        .evaluate((el) => getComputedStyle(el).backgroundColor)
+    )
+    await expect(tip).toHaveCSS(
+      'color',
+      await panel.getByRole('heading', { level: 1 }).evaluate((el) => getComputedStyle(el).color)
+    )
+    const href = await panel.getByRole('link', { name: 'B, Count 2' }).getAttribute('href')
+    const url = new URL(href!, page.url())
+    expect(url.searchParams.get('from')).toBe('/my-dashboards?id=board')
+    const filter = JSON.parse(Buffer.from(url.searchParams.get('filter')!, 'base64').toString())
+    expect(filter.criteria).toContainEqual({ fieldName: 'site', operator: 'EQUALS', values: ['B'] })
+    await checkA11y(page)
+  })
+}
+
 for (const mode of ['grid', 'card', 'linked cell']) {
   test(`record Back preserves the return link to the scoped dashboard from a ${mode}`, async ({
     page,

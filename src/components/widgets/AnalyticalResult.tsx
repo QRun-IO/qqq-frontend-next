@@ -34,7 +34,8 @@ import {
 } from 'recharts'
 import RelationshipChart from '@/components/data-analysis/RelationshipChart'
 import ProfileChart from '@/components/data-analysis/ProfileChart'
-import { DEFAULT_COLORS as colors } from '@/lib/utils/chart-colors'
+import { PIVOT_OPERATORS } from '@/lib/utils/data-analysis-pivot'
+import { CHART_TOOLTIP_PROPS, DEFAULT_COLORS as colors } from '@/lib/utils/chart-colors'
 import { WidgetRenderer } from '@/components/widgets/WidgetRenderer'
 import { drillHref } from '@/lib/utils/data-analysis'
 import type { QqqChartPayload } from '@/components/widgets/widget-types'
@@ -252,7 +253,12 @@ export function AnalyticalResult({
   if (type) {
     const names = columns.slice(1, kind === 'percent' ? -1 : undefined)
     const datasets = names.map((label, index) => ({
-      label,
+      // A grouped chart's series names are actual field values, even when one happens to read "SUM".
+      label:
+        !['grouped', 'stacked', 'stackedArea', 'percent'].includes(kind) &&
+        Object.prototype.hasOwnProperty.call(PIVOT_OPERATORS, label)
+          ? PIVOT_OPERATORS[label as keyof typeof PIVOT_OPERATORS]
+          : label,
       data: rows.map((row) => numeric(row[index + 1])),
       urls: links.map((row) => row[index + 1] ?? null),
     }))
@@ -269,7 +275,7 @@ export function AnalyticalResult({
     }
     return (
       <>
-        <WidgetRenderer widgetMetaData={{ ...metadata, type }} data={payload} />
+        <WidgetRenderer widgetMetaData={{ ...metadata, type }} data={payload} showAsOf={false} />
         <details className="mt-2 text-sm text-muted-foreground">
           <summary className="cursor-pointer text-sm">Chart data</summary>
           {table}
@@ -399,7 +405,7 @@ export function AnalyticalResult({
         <div className="h-64" aria-hidden="true">
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={data}>
-              <CartesianGrid strokeDasharray="3 3" />
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
               <XAxis
                 dataKey="x"
                 type="number"
@@ -413,7 +419,7 @@ export function AnalyticalResult({
                 name={columns[map ? 0 : 1]}
               />
               <ZAxis dataKey="size" type="number" range={[20, 500]} name={columns[2]} />
-              <Tooltip />
+              <Tooltip {...CHART_TOOLTIP_PROPS} />
               <Scatter data={data} fill={colors[0]} fillOpacity={0.65} isAnimationActive={false} />
             </ComposedChart>
           </ResponsiveContainer>
@@ -472,7 +478,7 @@ export function AnalyticalResult({
             <ComposedChart data={data} stackOffset="sign">
               <XAxis dataKey="label" />
               <YAxis />
-              <Tooltip />
+              <Tooltip {...CHART_TOOLTIP_PROPS} />
               <Legend />
               {names.map((name, i) =>
                 kind === 'combo' && i > 0 ? (
@@ -520,7 +526,7 @@ export function AnalyticalResult({
               fill={colors[0]}
               isAnimationActive={false}
             >
-              <Tooltip />
+              <Tooltip {...CHART_TOOLTIP_PROPS} />
             </Treemap>
           </ResponsiveContainer>
         </div>
@@ -571,7 +577,7 @@ export function AnalyticalResult({
                   <Cell key={i} fill={colors[item.group % colors.length]} fillOpacity={0.72} />
                 ))}
               </Pie>
-              <Tooltip />
+              <Tooltip {...CHART_TOOLTIP_PROPS} />
             </PieChart>
           </ResponsiveContainer>
         </div>
@@ -615,7 +621,7 @@ export function AnalyticalResult({
             <ComposedChart data={data}>
               <XAxis dataKey="label" />
               <YAxis />
-              <Tooltip />
+              <Tooltip {...CHART_TOOLTIP_PROPS} />
               <Bar dataKey="level" name="Before → after" isAnimationActive={false}>
                 {data.map((item, i) => (
                   <Cell
