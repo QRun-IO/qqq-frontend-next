@@ -125,7 +125,7 @@ describe('MarkdownView', () => {
     expect(screen.getByText('code').tagName).toBe('CODE')
     expect(screen.getByRole('link', { name: 'a link' })).toHaveAttribute(
       'href',
-      'https://example.com'
+      'https://example.com/'
     )
     expect(container.querySelector('b')).toBeNull()
     expect(screen.getByText(/<b>raw<\/b>/)).toBeInTheDocument()
