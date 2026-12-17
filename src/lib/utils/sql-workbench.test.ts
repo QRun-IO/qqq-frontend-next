@@ -235,8 +235,8 @@ describe('plans and misc', () => {
 
   it('makes cell keys and durations', () => {
     expect(newCellKey()).toMatch(/[0-9a-f-]{36}/)
-    vi.stubGlobal('crypto', undefined)
-    expect(newCellKey()).toMatch(/^cell-/)
+    vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) })
+    expect(newCellKey()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
     vi.unstubAllGlobals()
     expect(formatDuration(38)).toBe('38 ms')
     expect(formatDuration(1234)).toBe('1.2 s')

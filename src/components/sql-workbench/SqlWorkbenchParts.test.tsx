@@ -105,6 +105,12 @@ describe('SqlEditor', () => {
 })
 
 describe('MarkdownView', () => {
+  it('keeps malformed and credential-bearing URLs as text', () => {
+    render(<MarkdownView source="[bad](https://[) [other](https://user@example.com) [valid](/app/orders/1)" />)
+    expect(screen.getAllByRole('link')).toHaveLength(1)
+    expect(screen.getByRole('link', { name: 'valid' })).toHaveAttribute('href', '/app/orders/1')
+  })
+
   it('renders blocks and inline markup as elements, never as HTML', () => {
     const { container } = render(
       <MarkdownView

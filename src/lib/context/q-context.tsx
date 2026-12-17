@@ -100,13 +100,12 @@ function readStoredLaunchContext(): Record<string, string | null> {
     if (!raw) return {}
     const parsed: unknown = JSON.parse(raw)
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
-    const result: Record<string, string | null> = {}
-    for (const [key, value] of Object.entries(parsed)) {
-      if (typeof value === 'string' || value === null) {
-        result[key] = value
-      }
-    }
-    return result
+    return Object.fromEntries(
+      Object.entries(parsed).filter(([key, value]) =>
+        key !== '__proto__' && key !== 'prototype' && key !== 'constructor' &&
+        (typeof value === 'string' || value === null)
+      )
+    )
   } catch {
     return {}
   }

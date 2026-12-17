@@ -2066,8 +2066,8 @@ module.exports = function (url, options) {
 
   // Should url be wrapped?
   // See https://drafts.csswg.org/css-values-3/#urls
-  if (/["'() \t\n]|(%20)/.test(url) || options.needQuotes) {
-    return "\"".concat(url.replace(/"/g, '\\"').replace(/\n/g, "\\n"), "\"");
+  if (/["'() \t\n\r\f\\]|(%20)/.test(url) || options.needQuotes) {
+    return "\"".concat(url.replace(/["\\\n\r\f]/g, function (c) { return "\\" + c.charCodeAt(0).toString(16) + " "; }), "\"");
   }
   return url;
 };

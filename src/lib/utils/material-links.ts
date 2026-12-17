@@ -35,18 +35,20 @@ import type { QInstance, QTableMetaData } from '@/types'
  * @returns Name to value; parts without `=` are ignored.
  */
 export function parseHashParams(hash: string): Record<string, string> {
-  const params: Record<string, string> = {}
+  const params = new Map<string, string>()
   for (const part of hash.replace(/^#/, '').split('/')) {
     const index = part.indexOf('=')
     if (index <= 0) continue
+    const name = part.slice(0, index)
+    if (name === '__proto__' || name === 'prototype' || name === 'constructor') continue
     const raw = part.slice(index + 1)
     try {
-      params[part.slice(0, index)] = decodeURIComponent(raw)
+      params.set(name, decodeURIComponent(raw))
     } catch {
-      params[part.slice(0, index)] = raw
+      params.set(name, raw)
     }
   }
-  return params
+  return Object.fromEntries(params)
 }
 
 /**
@@ -234,10 +236,12 @@ export function processRunHref(processName: string, options: { recordId?: string
  * @returns Field name to value.
  */
 export function lockedPresetValues(table: QTableMetaData, presets: HashFormPresets): Record<string, string | number | boolean> {
-  const locked: Record<string, string | number | boolean> = {}
+  const locked = new Map<string, string | number | boolean>()
   for (const name of presets.disabledFields) {
+    if (name === '__proto__' || name === 'prototype' || name === 'constructor') continue
+    if (!Object.prototype.hasOwnProperty.call(table.fields, name) || !Object.prototype.hasOwnProperty.call(presets.defaultValues, name)) continue
     const value = presets.defaultValues[name]
-    if (table.fields[name] && (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean')) locked[name] = value
+    if (table.fields[name] && (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean')) locked.set(name, value)
   }
-  return locked
+  return Object.fromEntries(locked)
 }

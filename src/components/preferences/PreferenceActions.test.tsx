@@ -409,7 +409,7 @@ it('sends the browser to an address-only result and never shows the address', as
   await userEvent.setup().click(screen.getByRole('button', { name: 'Connect service' }))
   await waitFor(() => expect(navigation.leaveTo).toHaveBeenCalledWith(authorize))
   expect(toast.success).not.toHaveBeenCalled()
-  expect(screen.queryByText(/slack\.com/)).not.toBeInTheDocument()
+  expect(document.body.textContent).not.toContain(new URL(authorize).hostname)
 })
 
 it('still shows a result that only mentions an address as a message', async () => {

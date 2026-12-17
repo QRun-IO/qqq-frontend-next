@@ -28,6 +28,10 @@ const nextConfig: NextConfig = {
     ? { output: 'export', trailingSlash: true, images: { unoptimized: true } }
     : {
         output: 'standalone',
+        // The standalone entrypoint runs outside the Next route graph.
+        outputFileTracingIncludes: {
+          '/*': ['node_modules/parse5/**/*', 'node_modules/entities/**/*', 'node_modules/.pnpm/parse5@*/node_modules/entities/**/*'],
+        },
         async rewrites() {
           const backend = process.env.QQQ_BACKEND_URL
           if (!backend) return []

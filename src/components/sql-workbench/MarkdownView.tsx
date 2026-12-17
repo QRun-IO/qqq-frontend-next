@@ -25,6 +25,24 @@
 
 import React from 'react'
 
+/** Accept only a root-relative application path or an explicit HTTP(S) destination.
+ * @param raw - The link target captured from the Markdown text.
+ * @returns The checked destination, or null for a malformed or unsafe link.
+ */
+function markdownHref(raw: string): string | null {
+  if (raw.includes('\\') || Array.from(raw).some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) return null
+  if (raw.startsWith('/') && !raw.startsWith('//')) return '/' + raw.slice(1)
+  try {
+    const url = new URL(raw)
+    if (url.username || url.password) return null
+    if (url.protocol === 'https:' && raw.startsWith('https://')) return 'https://' + raw.slice(8)
+    if (url.protocol === 'http:' && raw.startsWith('http://')) return 'http://' + raw.slice(7)
+  } catch {
+    return null
+  }
+  return null
+}
+
 /**
  * Renders inline markdown (bold, italic, code, links) as React nodes.
  *
@@ -54,11 +72,17 @@ export function renderInline(text: string, keyPrefix: string): React.ReactNode[]
       nodes.push(<em key={key}>{token.slice(1, -1)}</em>)
     } else {
       const label = token.slice(1, token.indexOf(']'))
-      const external = !match[2].startsWith('/')
+      const href = markdownHref(match[2])
+      if (!href) {
+        nodes.push(token)
+        last = match.index + token.length
+        continue
+      }
+      const external = !href.startsWith('/')
       nodes.push(
         <a
           key={key}
-          href={match[2]}
+          href={href}
           target={external ? '_blank' : undefined}
           rel={external ? 'noopener noreferrer' : undefined}
           className="text-primary underline"

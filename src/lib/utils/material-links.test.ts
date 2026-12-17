@@ -38,6 +38,15 @@ const instance = {
 } as unknown as QInstance
 
 describe('parseHashParams', () => {
+  it('keeps inherited and reserved keys out of hash parameters and locked fields', () => {
+    expect(parseHashParams('#/constructor=x/__proto__=%/prototype=x/id=7')).toEqual({ id: '7' })
+    const table = { fields: { id: {} } } as unknown as QTableMetaData
+    const defaultValues = JSON.parse('{"id":7,"__proto__":"x","constructor":"x","toString":"x"}')
+    expect(lockedPresetValues(table, {
+      defaultValues, disabledFields: ['id', '__proto__', 'constructor', 'toString'],
+    })).toEqual({ id: 7 })
+  })
+
   it('reads slash-separated name=value parts with or without the leading slash', () => {
     expect(parseHashParams('#/launchProcess=person.bulkEdit')).toEqual({ launchProcess: 'person.bulkEdit' })
     expect(parseHashParams('#defaultValues=%7B%22a%22%3A1%7D')).toEqual({ defaultValues: '{"a":1}' })
