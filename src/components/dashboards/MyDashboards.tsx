@@ -84,8 +84,9 @@ function isBoard(screen: DashboardScreen) {
 function boardPath(screen: DashboardScreen) {
   if (!screen.dashboardId) return '/my-dashboards'
   const params = new URLSearchParams({ id: screen.dashboardId })
-  const scope = screen.fields?.find((f) => f.key === 'scope')?.value
-  if (scope) params.set('scope', scope)
+  for (const field of screen.fields ?? []) {
+    if (field.value && /^scope\d*$/.test(field.key)) params.set(field.key, field.value)
+  }
   return '/my-dashboards?' + params
 }
 
@@ -185,10 +186,12 @@ export function MyDashboards({ libraryHref }: { libraryHref?: string } = {}) {
     pending.current = null
     const params = new URLSearchParams(search)
     const id = params.get('id')
-    const scope = params.get('scope')
+    const applied = Object.fromEntries(
+      Array.from(params.entries()).filter(([key, value]) => /^scope\d*$/.test(key) && value)
+    )
     const detail = params.get('detail')
     const destination = detail ? 'detail:' + detail : params.get('view') === 'gallery' ? 'add' : ''
-    void submit(id ? 'open:' + id : 'list', '', id && scope ? { scope } : {}, destination)
+    void submit(id ? 'open:' + id : 'list', '', id ? applied : {}, destination)
   }, [submit, search])
   useEffect(
     () => () => {
@@ -315,9 +318,15 @@ export function MyDashboards({ libraryHref }: { libraryHref?: string } = {}) {
   const canEdit = board && actions.some((a) => a.id === 'add')
   const reading = !!screen?.view && board && !editing && cards.length > 0
   const affected = cards.filter((c) => c.controlApplied).length
-  const active = screen?.fields?.find((f) => f.key === 'scope')
+  const fields = toolbar ? (screen?.fields ?? []) : []
+  const active = board ? fields.filter((field) => field.value) : []
+  const appliedLabels = active.map(
+    (field) =>
+      field.label +
+      ' · ' +
+      (field.options?.find((o) => o.value === field.value)?.label ?? field.value)
+  )
   const filter = actions.find((action) => action.id === (board ? 'filter' : 'search'))
-  const field = toolbar ? screen?.fields?.[0] : undefined
   const from =
     board && screen?.dashboardId
       ? '&' + new URLSearchParams({ from: returnPath, fromLabel: screen.title })
@@ -420,47 +429,59 @@ export function MyDashboards({ libraryHref }: { libraryHref?: string } = {}) {
       )}
       {toolbar && (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          {field && filter && (
+          {fields.length > 0 && filter && (
             <form
-              className="flex w-full max-w-md items-center gap-2"
+              className={cn(
+                'flex w-full flex-wrap items-center gap-2',
+                fields.length === 1 && 'max-w-md'
+              )}
               onSubmit={(event) => {
                 event.preventDefault()
                 run(filter)
               }}
             >
-              {board && field.type === 'choice' && (
-                <span className={LABEL_CLASS}>{field.label}</span>
-              )}
-              <MetadataInput
-                field={field}
-                className="min-w-0"
-                disabled={busy}
-                search
-                value={values[field.key] ?? ''}
-                onValueChange={(value) => setValues({ ...values, [field.key]: value })}
-              />
+              {fields.map((field) => (
+                <div
+                  key={field.key}
+                  className="flex min-w-0 max-w-full flex-1 items-center gap-2 basis-56"
+                >
+                  {board && <span className={LABEL_CLASS}>{field.label}</span>}
+                  <MetadataInput
+                    field={field}
+                    className="min-w-0 flex-1"
+                    disabled={busy}
+                    search
+                    value={values[field.key] ?? ''}
+                    onValueChange={(value) => setValues({ ...values, [field.key]: value })}
+                  />
+                </div>
+              ))}
               <button type="submit" disabled={busy} className={buttonClass()}>
                 {filter.label}
               </button>
-              {board && field.value && (
+              {board && active.length > 0 && (
                 <button
                   type="button"
                   disabled={busy}
                   className={buttonClass('secondary')}
-                  onClick={() => void submit(filter.id, screen?.state ?? '', { [field.key]: '' })}
+                  onClick={() =>
+                    void submit(
+                      filter.id,
+                      screen?.state ?? '',
+                      Object.fromEntries(fields.map((field) => [field.key, '']))
+                    )
+                  }
                 >
-                  Clear
+                  {fields.length === 1 ? 'Clear' : 'Clear all'}
                 </button>
               )}
             </form>
           )}
           {board && (
             <div className="ml-auto flex flex-wrap items-center gap-3">
-              {active?.value && affected > 0 && (
+              {active.length > 0 && affected > 0 && (
                 <span className="text-xs text-muted-foreground" role="status">
-                  {active.label} ·{' '}
-                  {active.options?.find((o) => o.value === active.value)?.label ?? active.value} ·{' '}
-                  {affected} {affected === 1 ? 'widget' : 'widgets'}
+                  {appliedLabels.join(' · ')} · {affected} {affected === 1 ? 'widget' : 'widgets'}
                 </span>
               )}
               {lastRefresh && (
@@ -526,6 +547,8 @@ export function MyDashboards({ libraryHref }: { libraryHref?: string } = {}) {
                   setValues(changed)
                   if (field.key === 'source' && actions.some((a) => a.id === 'gallerySource'))
                     void submit('gallerySource', screen.state, changed)
+                  if (/^binding\d+$/.test(field.key) && actions.some((a) => a.id === 'configure'))
+                    void submit('configure', screen.state, changed)
                   if (field.key === 'filter' && actions.some((a) => a.id === 'configure'))
                     void submit('configure', screen.state, { ...changed, match: '' })
                 }
@@ -627,9 +650,11 @@ export function MyDashboards({ libraryHref }: { libraryHref?: string } = {}) {
                 </>
               }
             >
-              {board && active?.value && card.controlApplied === false && (
+              {board && active.length > 0 && card.controlApplied === false && (
                 <p className="text-sm text-muted-foreground">
-                  {active.label} filter does not apply
+                  {active.length === 1
+                    ? active[0].label + ' filter does not apply'
+                    : 'Filters do not apply'}
                 </p>
               )}
               {card.message && (
