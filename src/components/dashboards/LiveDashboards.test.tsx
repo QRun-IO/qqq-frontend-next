@@ -16,11 +16,14 @@
 
 /** @file LiveClientsIT runs this component against a disposable QQQ application. */
 import { readFileSync } from 'node:fs'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { http, passthrough } from 'msw'
 import { server as mockServer } from '@/mocks/node'
 import { expect, it, vi } from 'vitest'
 import apiClient from '@/lib/api/client'
+import { getAssistantConversation } from '@/lib/api/assistant'
+import AssistantPendingActionCard from '@/components/assistant/AssistantPendingActionCard'
 import { dashboardStep, type DashboardCard } from '@/lib/api/dashboards'
 import { AnalyticalResult } from '@/components/widgets/AnalyticalResult'
 import { MyDashboards } from './MyDashboards'
@@ -32,6 +35,42 @@ vi.mock('next/navigation', () => ({
 }))
 
 const server = process.env.QQQ_DASHBOARD_TEST_URL
+const proposal = Number(process.env.QQQ_DASHBOARD_TEST_PROPOSAL)
+const conversation = Number(process.env.QQQ_DASHBOARD_TEST_CONVERSATION)
+
+it.runIf(server && proposal && conversation)('reviews and saves the specified private draft from a second client', async () => {
+  expect(server).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
+  expect(process.env.QQQ_DASHBOARD_TEST_LOGIN).toBeTruthy()
+  mockServer.use(http.all(server + '/qqq/v1/*', () => passthrough()))
+  const config = apiClient.getInstance().defaults
+  const { baseURL, adapter } = config
+  const authorization = config.headers.common.Authorization
+  try {
+    config.baseURL = server + '/qqq/v1'
+    config.adapter = 'fetch'
+    config.headers.common.Authorization = 'Bearer ' + process.env.QQQ_DASHBOARD_TEST_LOGIN
+    const history = await getAssistantConversation(conversation)
+    const card = history.messages.flatMap(message => message.parts)
+      .flatMap(part => part.type === 'tool' && part.render?.type === 'pending_action' ? [part.render] : [])
+      .find(action => action.actionId === proposal && action.actionKind === 'save_dashboard' && action.toolName === 'create_record')
+    if (!card) throw new Error('Expected a new dashboard proposal in the specified conversation.')
+    render(<QueryClientProvider client={new QueryClient()}><AssistantPendingActionCard render={card} /></QueryClientProvider>)
+    const save = screen.getByRole('button', { name: 'Save draft' })
+    await waitFor(() => expect(save).toBeEnabled())
+    expect(screen.getByText(/Source = table:orders/)).toBeInTheDocument()
+    expect(screen.getByText(/Source = report:dispatch:byStatus/)).toBeInTheDocument()
+    expect(screen.getAllByText(/Source = api:exceptions/).length).toBeGreaterThan(0)
+    fireEvent.click(save)
+    expect(await screen.findByRole('link', { name: /Open My Dashboards/ }, { timeout: 10000 })).toBeVisible()
+    const list = await dashboardStep('list', '', {}, new AbortController().signal)
+    expect(list.cards?.some(item => item.title === card.changes[0]?.value)).toBe(true)
+  } finally {
+    config.baseURL = baseURL
+    config.adapter = adapter
+    config.headers.common.Authorization = authorization
+  }
+}, 30000)
+
 it.runIf(server)(
   'shares and publishes the terminal draft on a live QQQ host',
   async () => {

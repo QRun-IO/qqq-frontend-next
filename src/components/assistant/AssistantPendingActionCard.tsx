@@ -191,6 +191,7 @@ function RecordSet({ records, total, noun }: { records: AssistantPendingActionRe
  */
 export default function AssistantPendingActionCard({ render }: { render: AssistantPendingActionRender }) {
   const [action, setAction] = useState<AssistantPendingAction | null>(null)
+  const dashboard = render.actionKind === 'save_dashboard'
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const queryClient = useQueryClient()
@@ -209,7 +210,8 @@ export default function AssistantPendingActionCard({ render }: { render: Assista
     }
   }, [render.actionId])
 
-  const status = action?.status ?? 'PENDING'
+  const current = action?.id === render.actionId ? action : null
+  const status = current?.status ?? 'PENDING'
   const pending = status === 'PENDING'
   // a card for a set: the server sent how many records it acts on, or the records themselves
   const records = render.records ?? []
@@ -224,14 +226,23 @@ export default function AssistantPendingActionCard({ render }: { render: Assista
   const verb: ActionVerb = deletes ? 'delete' : runsOther ? 'run' : render.toolName === 'create_record' ? 'create' : 'save'
   const verbText = VERB_TEXT[verb]
   // the number being confirmed is on the control itself
-  const confirmText = !isSet ? verbText.label : verb === 'run' ? `Run on ${total}` : `${verbText.label} ${total}`
-  const resultHref = internalAppHref(action?.href ?? render.href)
+  const confirmText = dashboard ? 'Save draft' : !isSet ? verbText.label : verb === 'run' ? `Run on ${total}` : `${verbText.label} ${total}`
+  const resultHref = internalAppHref(current?.href ?? render.href)
   const resultLink = status !== 'REJECTED' && status !== 'EXPIRED' ? resultHref : null
-  const message = status !== 'EXECUTED' ? error || action?.message || null : null
+  // Transcript previews can outlive access to a source or the revision being edited.
+  const draftChanges = dashboard && pending && current && current.toolName === render.actionKind &&
+    current.tableName === render.tableName && current.summary === render.summary &&
+    Array.isArray(current.changes) && current.changes[0]?.field === 'name' &&
+    current.changes.every(line => typeof line?.label === 'string' && line.label && typeof line.value === 'string' && line.value.trim())
+    ? current.changes : []
+  const unavailable = dashboard && pending && !draftChanges.length
+  const reviewMessage = unavailable && action ? 'Details unavailable. Check your access or request a fresh proposal.' : null
+  const message = status !== 'EXECUTED' ? error || current?.message || reviewMessage : null
   // the strip of the buttons is drawn only while it holds something: the buttons, or the result link
   const hasFooter = pending || Boolean(resultLink)
   // and the heading draws its rule only above something
-  const hasBody = render.changes.length > 0 || isSet || Boolean(message) || hasFooter
+  const changes = dashboard ? draftChanges : render.changes
+  const hasBody = changes.length > 0 || isSet || Boolean(message) || hasFooter
   const tone = status === 'EXECUTED' ? 'text-emerald-700 dark:text-emerald-400' : status === 'FAILED' ? 'text-destructive' : 'text-muted-foreground'
 
   /**
@@ -240,6 +251,7 @@ export default function AssistantPendingActionCard({ render }: { render: Assista
    * @param confirm - True to run the write.
    */
   async function decide(confirm: boolean) {
+    if (confirm && unavailable) return
     setBusy(true)
     setError(null)
     try {
@@ -249,6 +261,7 @@ export default function AssistantPendingActionCard({ render }: { render: Assista
       if (decided.status === 'EXECUTED') await queryClient.invalidateQueries()
     } catch (e) {
       setError(getErrorMessage(e, confirm ? 'The action could not be completed.' : 'The action could not be cancelled.'))
+      if (dashboard) setAction(null)
       getAssistantAction(render.actionId).then(setAction).catch(() => undefined)
     } finally {
       setBusy(false)
@@ -267,9 +280,9 @@ export default function AssistantPendingActionCard({ render }: { render: Assista
           </p>
         </div>
       </div>
-      {render.changes.length > 0 && (
+      {changes.length > 0 && (
         <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-3 gap-y-1 px-3 py-2 text-xs">
-          {render.changes.map((change) => (
+          {changes.map((change) => (
             <React.Fragment key={change.field}>
               <dt className="truncate text-muted-foreground">{change.label}</dt>
               <dd className="break-words text-foreground">{change.value ?? <span className="text-muted-foreground">(empty)</span>}</dd>
@@ -287,7 +300,7 @@ export default function AssistantPendingActionCard({ render }: { render: Assista
             <>
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || unavailable}
                 onClick={() => decide(true)}
                 className={`inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-xs font-medium pointer-coarse:min-h-11 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 ${deletes ? 'bg-destructive text-white hover:bg-destructive/90' : 'bg-primary text-primary-foreground hover:bg-primary/90'}`}
                 data-qqq-id="assistant-pending-action-confirm"

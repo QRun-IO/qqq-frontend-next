@@ -62,6 +62,48 @@ function serve(confirmStatus: 'EXECUTED' | 'FAILED' = 'EXECUTED') {
 }
 
 describe('AssistantPendingActionCard', () => {
+  const draft = { ...RENDER, actionKind: 'save_dashboard', tableName: 'myDashboard', tableLabel: 'My Dashboards',
+    summary: 'Create a private dashboard draft', changes: [{ field: 'name', label: 'Dashboard', value: 'Old title' }] }
+
+  it('reads the live dashboard proposal before saving through the versioned Assistant API', async () => {
+    const calls: string[] = []
+    const detail = { id: 7, status: 'PENDING', toolName: 'save_dashboard', tableName: draft.tableName, summary: draft.summary }
+    server.use(
+      http.get('*/qqq/v1/assistant/actions/7', () => {
+        calls.push('review')
+        return HttpResponse.json({ ...detail, changes: [
+          { field: 'name', label: 'Dashboard', value: 'Weekly orders' },
+          { field: 'widget0', label: 'Add widget', value: 'Source = report:dispatch:byStatus' },
+          { field: 'widget1', label: 'Add widget', value: 'Source = api:exceptions' },
+        ] })
+      }),
+      http.post('*/qqq/v1/assistant/actions/7/confirm', () => {
+        calls.push('confirm')
+        return HttpResponse.json({ ...detail, status: 'EXECUTED', href: '/app/myDashboard/abc' })
+      }),
+    )
+    render(<QueryClientProvider client={new QueryClient()}><AssistantPendingActionCard render={draft} /></QueryClientProvider>)
+    expect(screen.getByRole('button', { name: 'Save draft' })).toBeDisabled()
+    expect(await screen.findByText('Weekly orders')).toBeVisible()
+    expect(screen.queryByText('Old title')).toBeNull()
+    expect(screen.getAllByText('Add widget')).toHaveLength(2)
+    expect(calls).toEqual(['review'])
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+    expect(await screen.findByRole('link', { name: /Open My Dashboards/ })).toHaveAttribute('href', '/app/myDashboard/abc')
+    expect(calls).toEqual(['review', 'confirm'])
+  })
+
+  it('allows cancellation without disclosing old dashboard values after access changes', async () => {
+    server.use(http.get('*/qqq/v1/assistant/actions/7', () => HttpResponse.json({
+      id: 7, status: 'PENDING', toolName: 'save_dashboard', tableName: draft.tableName, summary: draft.summary, changes: [],
+    })))
+    render(<QueryClientProvider client={new QueryClient()}><AssistantPendingActionCard render={draft} /></QueryClientProvider>)
+    expect(await screen.findByText(/Details unavailable/)).toBeVisible()
+    expect(screen.queryByText('Old title')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Save draft' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled()
+  })
+
   it('shows the proposed change and runs it only when confirmed', async () => {
     const calls = serve()
     const { container } = render(<QueryClientProvider client={new QueryClient()}><AssistantPendingActionCard render={RENDER} /></QueryClientProvider>)
