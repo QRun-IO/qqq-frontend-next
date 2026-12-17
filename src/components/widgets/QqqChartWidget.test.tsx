@@ -91,6 +91,30 @@ describe('QqqChartWidget', () => {
     expect(within(container.querySelector('[data-qqq-id="chart-data-SampleBarChartWidget"]') as HTMLElement).getByRole('columnheader', { name: 'One' })).toBeInTheDocument()
   })
 
+  it('labels short count series and keeps each safe record link on the corresponding value', () => {
+    const { container } = draw('bar', {
+      chartData: { labels: ['A', 'B'], datasets: [{ label: 'Count', data: [1, 2], urls: ['/app/orders?site=A', 'javascript:alert(1)'] }] },
+    })
+    const labels = container.querySelectorAll('.recharts-label-list text')
+    expect(Array.from(labels, text => text.textContent)).toEqual(['1', '2'])
+    expect(labels[0].closest('a')).toHaveAttribute('href', '/app/orders?site=A')
+    expect(labels[1].closest('a')).toBeNull()
+    expect(Array.from(container.querySelectorAll('.recharts-yAxis .recharts-cartesian-axis-tick-value'), tick => tick.textContent)).toEqual(['0', '1', '2'])
+    for (const bar of container.querySelectorAll('.recharts-bar-rectangle path')) {
+      expect(Number(bar.getAttribute('width'))).toBeLessThanOrEqual(80)
+    }
+  })
+
+  it('preserves fractional scales and avoids labels that would overlap', () => {
+    const fractional = draw('bar', { chartData: { labels: ['A', 'B'], datasets: [{ data: [0.2, 0.7] }] } })
+    expect(fractional.container.querySelector('.recharts-yAxis')).toHaveTextContent(/0\./)
+    fractional.unmount()
+    const dense = draw('bar', {
+      chartData: { labels: Array.from({ length: 24 }, (_, i) => String(i)), datasets: [{ data: Array(24).fill(1200) }] },
+    })
+    expect(dense.container.querySelector('.recharts-label-list')).toBeNull()
+  })
+
   it('hides the data table inside an sr-only wrapper, so the table cannot widen the page', () => {
     const { container } = draw('bar', sampleBar, 'SampleBarChartWidget')
     const table = container.querySelector('[data-qqq-id="chart-data-SampleBarChartWidget"]') as HTMLElement

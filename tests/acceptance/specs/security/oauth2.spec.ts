@@ -240,6 +240,6 @@ test.describe('OAUTH2 with PKCE', () => {
       }
     }, elsewhere)
     expect(outcome).toBe('refused')
-    await expect.poll(() => diagnostics.cspViolations.join('\n')).toMatch(new RegExp(`^connect-src ${elsewhere.replace(/[.:/]/g, '\\$&')}`, 'm'))
+    await expect.poll(() => diagnostics.cspViolations.some(entry => entry.startsWith(`connect-src ${elsewhere}`))).toBe(true)
   })
 })

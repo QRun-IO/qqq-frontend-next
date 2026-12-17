@@ -7,6 +7,7 @@
 
 // Reading the dashboard's security headers (QRun-IO/qqq#695) in acceptance specs.
 import { createHash } from 'node:crypto'
+import { parse, type DefaultTreeAdapterMap } from 'parse5'
 import type { APIRequestContext } from '@playwright/test'
 import type { Diagnostics } from '../../../support/fixtures'
 
@@ -40,10 +41,14 @@ export function parsePolicy(header: string | undefined): Record<string, string[]
  */
 export function inlineScriptHashes(html: string): string[] {
   const hashes = new Set<string>()
-  for (const [, attributes, body] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
-    if (/(^|\s)src\s*=/i.test(attributes)) continue
-    hashes.add(`'sha256-${createHash('sha256').update(body.replace(/\r\n?/g, '\n'), 'utf8').digest('base64')}'`)
+  const visit = (node: DefaultTreeAdapterMap['node']) => {
+    if ('tagName' in node && node.tagName === 'script' && !node.attrs.some(attr => attr.name === 'src')) {
+      const body = node.childNodes.map(child => 'value' in child ? child.value : '').join('')
+      hashes.add(`'sha256-${createHash('sha256').update(body, 'utf8').digest('base64')}'`)
+    }
+    if ('childNodes' in node) node.childNodes.forEach(visit)
   }
+  visit(parse(html))
   return [...hashes]
 }
 

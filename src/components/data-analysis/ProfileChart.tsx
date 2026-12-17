@@ -39,7 +39,7 @@ import type {
   DataAnalysisPointV1,
 } from '@/types/data-analysis'
 import { drillHref } from '@/lib/utils/data-analysis'
-import { DEFAULT_COLORS } from '@/lib/utils/chart-colors'
+import { CHART_TOOLTIP_PROPS, DEFAULT_COLORS } from '@/lib/utils/chart-colors'
 import {
   AnalysisDrillContext,
   AnalysisNavigationContext,
@@ -60,14 +60,6 @@ const KIND_LABELS: Record<ChartKind, string> = {
 }
 const color = (i: number) => DEFAULT_COLORS[i % DEFAULT_COLORS.length]
 const tickStyle = { fill: 'currentColor', opacity: 0.7, fontSize: 11 }
-const tooltipStyle = {
-  backgroundColor: 'var(--color-popover)',
-  color: 'var(--color-popover-foreground)',
-  border: '1px solid var(--color-border)',
-  borderRadius: '0.5rem',
-  fontSize: '12px',
-}
-const tooltipItemStyle = { color: 'var(--color-popover-foreground)' }
 
 /** Rounds a moving average to one decimal for display; null stays null.
  * @param value - The average.
@@ -328,7 +320,7 @@ export default function ProfileChart({
                         stroke="currentColor"
                         tick={tickStyle}
                       />
-                      <Tooltip contentStyle={tooltipStyle} itemStyle={tooltipItemStyle} />
+                      <Tooltip {...CHART_TOOLTIP_PROPS} />
                       <Scatter
                         data-qqq-id="analysis-chart-scatter"
                         data={rows}
@@ -367,7 +359,7 @@ export default function ProfileChart({
                           strokeOpacity={0}
                         />
                       )}
-                      <Tooltip contentStyle={tooltipStyle} itemStyle={tooltipItemStyle} />
+                      <Tooltip {...CHART_TOOLTIP_PROPS} />
                       {kind === 'TIME_SERIES' && <Legend wrapperStyle={{ fontSize: '12px' }} />}
                       {kind === 'TIME_SERIES' && (
                         <Line

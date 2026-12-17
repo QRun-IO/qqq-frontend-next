@@ -49,3 +49,7 @@ A feature that needs new backend calls lands in this order:
 
 `OFF_SPEC_CALLS` in `ui-api-calls.ts` is a shrinking list of calls that predate the extension point.
 `OFF_SPEC_CEILING` caps it: lower the ceiling as entries move onto specs, and never raise it.
+
+## Commit certification
+
+Use [Conventional Commits](https://www.conventionalcommits.org/) and sign each commit cryptographically. Use `git commit -S -s` to include a `Signed-off-by` trailer after you personally certify the [Developer Certificate of Origin](https://developercertificate.org/). Credit AI assistance in a separate co-author trailer. Never sign on another person's behalf.

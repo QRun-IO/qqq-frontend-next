@@ -55,7 +55,11 @@ export function PermissionMatrix({ field, onChange, selection, onSelectionChange
   const [page, setPage] = useState(0)
   const [view, setView] = useState('catalog')
   const id = useId()
-  useEffect(() => { const timer = setTimeout(() => { setDebounced(search); setPage(0) }, 250); return () => clearTimeout(timer) }, [search])
+  useEffect(() => {
+    if (search === debounced) return
+    const timer = setTimeout(() => { setDebounced(search); setPage(0) }, 250)
+    return () => clearTimeout(timer)
+  }, [search, debounced])
   useEffect(() => { if (!selection) onChange?.({ [field.name]: [...selected.keys()].join('\n') }) }, [selected, field.name, onChange, selection])
   const catalog = useQuery({
     queryKey: ['access-catalog', field.catalogWidget, debounced, app, kind, page],

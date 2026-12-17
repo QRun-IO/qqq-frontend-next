@@ -25,6 +25,8 @@
 
 import React from 'react'
 
+import { WidgetLink } from '@/components/widgets/QqqStatisticsWidgets'
+
 /**
  * Renders inline markdown (bold, italic, code, links) as React nodes.
  *
@@ -54,17 +56,10 @@ export function renderInline(text: string, keyPrefix: string): React.ReactNode[]
       nodes.push(<em key={key}>{token.slice(1, -1)}</em>)
     } else {
       const label = token.slice(1, token.indexOf(']'))
-      const external = !match[2].startsWith('/')
       nodes.push(
-        <a
-          key={key}
-          href={match[2]}
-          target={external ? '_blank' : undefined}
-          rel={external ? 'noopener noreferrer' : undefined}
-          className="text-primary underline"
-        >
+        <WidgetLink key={key} href={match[2]} className="text-primary underline">
           {label}
-        </a>
+        </WidgetLink>
       )
     }
     last = match.index + token.length

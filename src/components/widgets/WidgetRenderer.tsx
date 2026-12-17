@@ -71,6 +71,7 @@ import { DynamicFormWidget } from './DynamicFormWidget'
 import { ScriptViewerWidget } from './ScriptViewerWidget'
 import { EsbOverviewWidget } from './EsbOverviewWidget'
 
+const AnalyticalResult = lazy(() => import('./AnalyticalResult').then((m) => ({ default: m.AnalyticalResult })))
 const QqqChartWidget = lazy(() => import('./QqqChartWidget').then((m) => ({ default: m.QqqChartWidget })))
 const BarChartWidget = lazy(() => import('./BarChartWidget').then((m) => ({ default: m.BarChartWidget })))
 const LineChartWidget = lazy(() => import('./LineChartWidget').then((m) => ({ default: m.LineChartWidget })))
@@ -94,6 +95,9 @@ const CHART_VARIANTS: Record<string, QqqChartVariant> = {
   horizontalBarChart: 'horizontalBar',
   stackedBarChart: 'stackedBar',
   lineChart: 'line',
+  areaChart: 'area',
+  steppedLineChart: 'step',
+  stackedAreaChart: 'stackedArea',
   smallLineChart: 'smallLine',
   pieChart: 'pie',
   chart: 'bar',
@@ -105,6 +109,8 @@ interface WidgetRendererProps {
   widgetMetaData: QWidgetMetaData
   /** The widget payload from `POST /qqq/v1/widget/{name}`. */
   data: unknown
+  /** Show the chart date when freshness is not already shown by the host. */
+  showAsOf?: boolean
   /** Record context for record-view widgets. */
   recordContext?: WidgetRecordContext
   /** Present when the widget edits inside a form (record create/edit sections, process screens). */
@@ -139,7 +145,7 @@ function isCanonicalChart(data: Record<string, unknown>): boolean {
  * @param props - Component properties.
  * @returns The rendered widget body, or an "unknown widget type" placeholder.
  */
-export function WidgetRenderer({ widgetMetaData, data, recordContext, formContext, actionCallback, widgetRegistry, childParams, onReload, dataVersion, onWidgetData }: WidgetRendererProps) {
+export function WidgetRenderer({ widgetMetaData, data, showAsOf, recordContext, formContext, actionCallback, widgetRegistry, childParams, onReload, dataVersion, onWidgetData }: WidgetRendererProps) {
   const { name } = widgetMetaData
   if (!isPlainObject(data)) return null
   const resolvedType = widgetMetaData.type ?? (typeof data.type === 'string' ? data.type : null)
@@ -148,7 +154,7 @@ export function WidgetRenderer({ widgetMetaData, data, recordContext, formContex
   if (resolvedType && CHART_VARIANTS[resolvedType] && isCanonicalChart(data)) {
     return (
       <Suspense fallback={ChartFallback}>
-        <QqqChartWidget widgetMetaData={widgetMetaData} data={data as QqqChartPayload} variant={CHART_VARIANTS[resolvedType]} />
+        <QqqChartWidget widgetMetaData={widgetMetaData} showAsOf={showAsOf} data={data as QqqChartPayload} variant={CHART_VARIANTS[resolvedType]} />
       </Suspense>
     )
   }
@@ -156,6 +162,16 @@ export function WidgetRenderer({ widgetMetaData, data, recordContext, formContex
   switch (resolvedType) {
     case 'QQQ_TOOLS':
       return <Suspense fallback={SetupFallback}><ToolsWidget data={data} /></Suspense>
+    case 'analyticalResult': {
+      const { kind, columns, rows } = data
+      if (typeof kind !== 'string' || !Array.isArray(columns) || !columns.every(c => typeof c === 'string') ||
+        !Array.isArray(rows) || !rows.every(row => Array.isArray(row) && row.every(cell => typeof cell === 'string'))) return null
+      return (
+        <Suspense fallback={ChartFallback}>
+          <AnalyticalResult widgetName={name} card={{ title: widgetMetaData.label ?? name, kind, columns, rows }} />
+        </Suspense>
+      )
+    }
     case 'statistics':
       return 'count' in data
         ? <QqqStatisticsWidget {...common} data={data} />

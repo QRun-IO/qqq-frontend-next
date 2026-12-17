@@ -43,6 +43,7 @@ import { NavResizeHandle } from './NavResizeHandle'
 
 /** The personal Favorites section; it checks for collaboration and loads after hydration. */
 const SidebarFavorites = dynamic(() => import('@/components/collaboration/SidebarFavorites').then((module) => module.SidebarFavorites), { ssr: false })
+const DashboardLink = dynamic(() => import('@/components/dashboards/DashboardLink'), { ssr: false })
 
 /** Fallback icon kind for each app-tree node type. */
 const ICON_KIND: Record<string, MetadataIconKind> = { APP: 'app', TABLE: 'table', PROCESS: 'process', REPORT: 'report' }
@@ -294,6 +295,7 @@ export default function Sidebar({
           role="navigation"
           aria-label="App navigation"
         >
+          {showFavorites && <DashboardLink pathname={pathname} />}
           {showFavorites && <SidebarFavorites pathname={pathname} open={openCollapses['#favorites'] ?? false} onToggle={(next) => toggleCollapse('#favorites', next)} />}
           {routes.length === 0 ? (
             /* Skeleton placeholder while metadata is loading */

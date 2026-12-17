@@ -314,3 +314,13 @@ the hint: a `QSupplementalTableMetaData` subclass whose `getType()` is `nextUi`,
 `true` from `includeInFullFrontendMetaData()` and exposes `getDefaultSort()` as a list of
 `QFilterOrderBy` (and `getDefaultColumns()` for the hint above), attached to the table with
 `withSupplementalMetaData(...)`. The table metadata response publishes it as shown.
+
+## Install and run My Dashboards
+
+Use the repository's Node and pnpm versions and run `pnpm install --frozen-lockfile`. With a QQQ host serving the UI API on loopback, run `QQQ_BACKEND_URL=http://127.0.0.1:8924 pnpm dev` from a POSIX shell. Replace the URL with your development host as needed.
+
+When the host advertises the `dashboards` extension, open **My Dashboards** at `/my-dashboards`. Hosts that expose the `myDashboard` table get the ordinary record query as the library. Create a draft from **Actions**, add a widget, preview it, grant access and publish a reviewed revision. On a populated dashboard choose **Edit dashboard** before changing its widgets. The standard table process **Add to dashboard** starts a count widget from a host-authorized query. The page uses the app home widget grid and the shared QQQ widget renderer. A user's access to a dashboard does not change their access to its data. See the [local QBit example](https://git.kof22.com/QRun-IO/qbit-dashboards/src/branch/main/docs/OPERATIONS.md#run-the-local-example).
+
+In **Edit dashboard**, connect each widget to the shared filters it should follow. For example, map Region and Service on a shipment widget and just Region on a capacity widget. Choose **Apply filters** to update the dashboard. Open a number to see its matching records. Use the Back links to return with both selections intact. The dashboard URL preserves applied filters on reload. **Clear all** resets the selections.
+
+**Target tier** Product · [KofTwentyTwo standards 1.2.1](https://git.kof22.com/KofTwentyTwo/standards) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)

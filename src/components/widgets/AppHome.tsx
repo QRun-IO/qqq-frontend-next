@@ -43,8 +43,7 @@ import { useWidgetAnchor } from '@/lib/hooks/use-widget-anchor'
 
 import { HelpIcon } from '@/components/help/HelpIcon'
 import { ConnectedWidget } from './ConnectedWidget'
-import { WidgetHeadingLevelContext } from './widget-context'
-import { WIDGET_ANCHOR, widgetColumnClasses } from './widget-utils'
+import { AppWidgetGrid } from './WidgetGrid'
 
 /** Props accepted by the AppHome component. */
 interface AppHomeProps {
@@ -268,19 +267,10 @@ export function AppHome({ appMetaData, instance, widgetRegistry }: AppHomeProps)
         <><h1 className="sr-only">{label}</h1><HelpIcon label={label} helpContents={appMetaData.helpContents?.help} roles={APP_SCREEN_HELP_ROLES} helpKey={`app:${name};slot:help`} data-qqq-id={`app-help-${name}`} /></>
       )}
 
-      {/* Widget grid: QQQ sizes widgets in twelfths (gridColumns), full width on small screens */}
-      {widgetItems.length > 0 && (
-        <section aria-label="Dashboard widgets" className="@container grid grid-cols-12 gap-5" data-qqq-id="widget-grid">
-          {widgetItems.map((meta) => (
-            <div key={meta.name} id={meta.name} className={`${widgetColumnClasses(meta.gridColumns, meta.defaultValues, meta.type)} ${WIDGET_ANCHOR}`} data-qqq-id={`widget-grid-item-${meta.name}`}>
-              {/* Widget titles are h2: directly under the page's h1 */}
-              <WidgetHeadingLevelContext.Provider value={2}>
-                <ConnectedWidget widgetMetaData={meta} widgetRegistry={widgetRegistry} />
-              </WidgetHeadingLevelContext.Provider>
-            </div>
-          ))}
-        </section>
-      )}
+      <AppWidgetGrid
+        items={widgetItems}
+        render={(meta) => <ConnectedWidget widgetMetaData={meta} widgetRegistry={widgetRegistry} />}
+      />
 
       {/* Sections: actions, reports, data */}
       {showSections && resolvedSections.map(({ section, processes, reports, tables }) => (

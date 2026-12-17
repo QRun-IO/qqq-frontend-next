@@ -19,7 +19,6 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { mkdtempSync, copyFileSync, writeFileSync, readdirSync, rmSync, mkdirSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 
@@ -55,7 +54,8 @@ async function startWrapper(metadataFails = false, legacy = false) {
   await new Promise<void>((resolve) => lease.listen(0, '127.0.0.1', resolve))
   const port = (lease.address() as AddressInfo).port
   await new Promise<void>((resolve) => lease.close(() => resolve()))
-  stage = mkdtempSync(path.join(tmpdir(), 'branding-wrapper-'))
+  // Keep the fake Next server isolated while resolving the wrapper's locked runtime dependencies.
+  stage = mkdtempSync(path.join(process.cwd(), '.branding-wrapper-'))
   for (const name of readdirSync('standalone').filter((name) => /\.(mjs|json)$/.test(name))) copyFileSync(path.join('standalone', name), path.join(stage, name))
   mkdirSync(path.join(stage, 'public'))
   writeFileSync(path.join(stage, 'public/local-icon.svg'), '<svg>local public bytes</svg>')

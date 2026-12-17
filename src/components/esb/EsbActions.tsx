@@ -23,7 +23,7 @@
 'use client'
 
 import React, { useId, useState } from 'react'
-import * as AlertDialogPrimitive from '@radix-ui/react-alert-dialog'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
@@ -604,91 +604,10 @@ function ActionButton({
   )
 }
 
-/**
- * A confirmation dialog: nothing runs until the confirm button is pressed.
- *
- * @param props - Component props.
- * @param props.open - Whether the dialog is shown.
- * @param props.title - Heading, also the dialog's accessible name.
- * @param props.children - The question, naming what the action affects.
- * @param props.body - Optional inputs shown under the question.
- * @param props.confirmLabel - Text of the confirm button.
- * @param props.destructive - Whether to style the confirm button as destructive (default true).
- * @param props.confirmDisabled - Whether the confirm button is disabled, e.g. until an input is valid.
- * @param props.pending - Whether the action is running.
- * @param props.onConfirm - Runs the action.
- * @param props.onCancel - Closes the dialog without running anything.
- * @returns The dialog.
+/** Confirms an ESB operation with its existing automation identifiers.
+ * @param props - The pending ESB operation.
+ * @returns The shared confirmation dialog.
  */
-export function EsbConfirmDialog({
-  open,
-  title,
-  children,
-  body,
-  confirmLabel,
-  destructive = true,
-  confirmDisabled = false,
-  pending,
-  onConfirm,
-  onCancel,
-}: {
-  open: boolean
-  title: string
-  children: React.ReactNode
-  body?: React.ReactNode
-  confirmLabel: string
-  destructive?: boolean
-  confirmDisabled?: boolean
-  pending: boolean
-  onConfirm: () => void
-  onCancel: () => void
-}) {
-  return (
-    <AlertDialogPrimitive.Root
-      open={open}
-      onOpenChange={(isOpen) => {
-        if (!isOpen) onCancel()
-      }}
-    >
-      <AlertDialogPrimitive.Portal>
-        <AlertDialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50" />
-        <AlertDialogPrimitive.Content
-          data-qqq-id="esb-confirm-dialog"
-          className="fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-background shadow-lg focus:outline-none"
-        >
-          <div className="p-6">
-            <AlertDialogPrimitive.Title className="text-lg font-semibold text-foreground">
-              {title}
-            </AlertDialogPrimitive.Title>
-            <AlertDialogPrimitive.Description className="mt-2 text-sm text-muted-foreground">
-              {children}
-            </AlertDialogPrimitive.Description>
-            {body}
-          </div>
-          <div className="flex items-center justify-end gap-3 rounded-b-xl bg-muted px-6 py-4">
-            <AlertDialogPrimitive.Cancel
-              data-qqq-id="button-esb-confirm-cancel"
-              className="inline-flex items-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground hover:bg-accent focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
-            >
-              Cancel
-            </AlertDialogPrimitive.Cancel>
-            <button
-              type="button"
-              onClick={onConfirm}
-              disabled={confirmDisabled || pending}
-              data-qqq-id="button-esb-confirm"
-              className={cn(
-                'inline-flex items-center rounded-md px-4 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
-                destructive
-                  ? 'bg-destructive text-destructive-foreground hover:bg-destructive/90 focus:ring-destructive'
-                  : 'bg-primary text-primary-foreground hover:bg-primary/90 focus:ring-ring'
-              )}
-            >
-              {confirmLabel}
-            </button>
-          </div>
-        </AlertDialogPrimitive.Content>
-      </AlertDialogPrimitive.Portal>
-    </AlertDialogPrimitive.Root>
-  )
+export function EsbConfirmDialog(props: Omit<React.ComponentProps<typeof ConfirmDialog>, 'scope'>) {
+  return <ConfirmDialog scope="esb" {...props} />
 }

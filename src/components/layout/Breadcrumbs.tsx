@@ -122,6 +122,19 @@ export function buildBreadcrumbs(
   search?: URLSearchParams | string | null
 ): Breadcrumb[] {
   const segments = pathname.split('/').filter(Boolean)
+  if (segments.length === 1 && segments[0] === 'my-dashboards') {
+    const library = { path: '/my-dashboards', label: 'My Dashboards' }
+    const params = new URLSearchParams(search ?? '')
+    const id = params.get('id')
+    if (!id) return [library]
+    const board = new URLSearchParams({ id })
+    const scope = params.get('scope')
+    if (scope) board.set('scope',scope)
+    const trail = [library, { path: library.path + '?' + board, label: 'Dashboard' }]
+    const view = params.get('detail') ? 'Matching records' : params.get('view') === 'gallery' ? 'Widget gallery' : ''
+    if (view) trail.push({ path: library.path + '?' + params, label: view })
+    return trail
+  }
   if (segments[0] !== 'app' || segments.length < 2) return []
 
   const nodePath = `/app/${segments[1]}`

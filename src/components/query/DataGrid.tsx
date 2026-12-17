@@ -58,6 +58,8 @@ import { FilePreviewGallery } from '@/components/preview/FilePreviewGallery'
  * Props for the DataGrid component.
  */
 interface DataGridProps {
+  /** Encoded return route for row and linked-cell navigation. */
+  recordLinkSearch?: string
   /** The backend table name, used in data-qqq-id attributes and row navigation URLs. */
   tableName: string
   /** Full table metadata from the QQQ backend. */
@@ -187,6 +189,7 @@ interface PinPlacement {
  * @returns The rendered data grid, skeleton, or empty-state panel.
  */
 export function DataGrid({
+  recordLinkSearch = '',
   tableName,
   tableMetaData,
   records,
@@ -435,6 +438,7 @@ export function DataGrid({
         cell: ({ row }) => (
           <SecuredCellMenu field={cellField} record={row.original} table={column.isJoin ? undefined : tableMetaData}>
           <DataCell
+            recordLinkSearch={recordLinkSearch}
             tableMetaData={column.isJoin ? undefined : tableMetaData}
             joinTableName={column.isJoin ? column.tableName : undefined}
             field={cellField}
@@ -447,7 +451,7 @@ export function DataGrid({
     })
 
     return selectable ? [selectColumn, ...fieldColumns] : fieldColumns
-  }, [tableName, visibleFields, sortOrder, widthOf, handleSortColumn, sortFromMenu, isRowSelectedByQuery, records, rowIds, onRowSelectionChange, onColumnStats, columnMenu, filteredColumns, onShowFilter, pins, selectable, tableMetaData])
+  }, [tableName, visibleFields, sortOrder, widthOf, handleSortColumn, sortFromMenu, isRowSelectedByQuery, records, rowIds, onRowSelectionChange, onColumnStats, columnMenu, filteredColumns, onShowFilter, pins, selectable, tableMetaData, recordLinkSearch])
 
   const table = useReactTable<QRecord>({
     data: records,
@@ -611,9 +615,9 @@ export function DataGrid({
   const openRecord = useCallback(
     (record: QRecord) => {
       const id = record.values[tableMetaData.primaryKeyField]
-      if (id != null) router.push(`/app/${tableName}/${id}`)
+      if (id != null) router.push(`/app/${encodeURIComponent(tableName)}/${encodeURIComponent(String(id))}${recordLinkSearch}`)
     },
-    [router, tableName, tableMetaData.primaryKeyField]
+    [router, tableName, tableMetaData.primaryKeyField, recordLinkSearch]
   )
 
   /** Remembers where a press started and cancels a pending row click (click, then drag). */

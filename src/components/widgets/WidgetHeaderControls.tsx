@@ -23,6 +23,7 @@
 
 import React, { useId } from 'react'
 
+import Link from 'next/link'
 import { cn } from '@/lib/utils/cn'
 import { HoverTooltip } from './HoverTooltip'
 
@@ -30,6 +31,8 @@ import { HoverTooltip } from './HoverTooltip'
 export interface WidgetHeaderLinkButtonProps {
   /** Button text, e.g. "Edit Filters and Columns". */
   label: string
+  /** Open the native record route when the widget has a table target. */
+  href?: string
   /** Called on click. */
   onClick: () => void
   /** When true the button is disabled. */
@@ -47,18 +50,20 @@ export interface WidgetHeaderLinkButtonProps {
  * @param props - See {@link WidgetHeaderLinkButtonProps}.
  * @returns The button.
  */
-export function WidgetHeaderLinkButton({ label, onClick, disabled = false, disabledTooltip, qqqId }: WidgetHeaderLinkButtonProps) {
+export function WidgetHeaderLinkButton({ label, href, onClick, disabled = false, disabledTooltip, qqqId }: WidgetHeaderLinkButtonProps) {
+  const className = cn(
+    'inline-flex min-h-9 items-center rounded-md px-2 text-sm font-medium text-link hover:underline',
+    'focus:outline-none focus:ring-2 focus:ring-ring pointer-coarse:min-h-11',
+    'disabled:cursor-not-allowed disabled:text-muted-foreground disabled:no-underline'
+  )
+  if (href && !disabled) return <Link href={href} className={className} data-qqq-id={qqqId}>{label}</Link>
   const button = (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
       data-qqq-id={qqqId}
-      className={cn(
-        'inline-flex min-h-9 items-center rounded-md px-2 text-sm font-medium text-link hover:underline',
-        'focus:outline-none focus:ring-2 focus:ring-ring pointer-coarse:min-h-11',
-        'disabled:cursor-not-allowed disabled:text-muted-foreground disabled:no-underline'
-      )}
+      className={className}
     >
       {label}
     </button>

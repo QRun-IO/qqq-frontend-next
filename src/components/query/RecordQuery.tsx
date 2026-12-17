@@ -24,11 +24,11 @@
 
 import { canSortField } from '@/lib/utils/secured-data'
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react'
-import Link from 'next/link'
+import { BackLink } from '@/components/layout/BackLink'
 import dynamic from 'next/dynamic'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 
-import { X, ArrowLeft, Loader2 } from 'lucide-react'
+import { X, Loader2 } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import * as AlertDialogPrimitive from '@radix-ui/react-alert-dialog'
@@ -128,6 +128,14 @@ export function RecordQuery({ tableName, tableMetaData: sourceTableMetaData, all
   const fromPath = searchParams.get('from')
   const fromLabel = searchParams.get('fromLabel')
   const safeFromPath = fromPath && isSafeRedirectPath(fromPath) ? fromPath : null
+  // A drill-down has two Back links. The record returns to this query, which
+  // keeps its own source and current filters. Direct table visits stay unchanged.
+  const recordLinkSearch = safeFromPath
+    ? '?' + new URLSearchParams({
+        from: pathname + listSearch(searchParams.toString()),
+        fromLabel: tableMetaData.label,
+      })
+    : ''
   const queryClient = useQueryClient()
   const quickSearchRef = useRef<HTMLInputElement>(null)
   const filterButtonRef = useRef<HTMLButtonElement>(null)
@@ -681,10 +689,7 @@ export function RecordQuery({ tableName, tableMetaData: sourceTableMetaData, all
     <FilterSettingsProvider value={filterSettings}>
     <div className="flex flex-col space-y-6" data-qqq-id={`record-query-${tableName}`} data-view-mode={viewModeReady ? viewMode : undefined}>
       {safeFromPath && (
-        <Link href={safeFromPath} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground" data-qqq-id="link-back-to-source">
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Back to {fromLabel || 'previous page'}
-        </Link>
+        <BackLink href={safeFromPath} label={fromLabel || 'previous page'} />
       )}
 
       <div className="flex flex-wrap items-center gap-2">
@@ -896,6 +901,7 @@ export function RecordQuery({ tableName, tableMetaData: sourceTableMetaData, all
         </div>
       ) : (
         <RecordQueryContent
+          recordLinkSearch={recordLinkSearch}
           allTables={allTables}
           tableName={tableName}
           tableMetaData={tableMetaData}

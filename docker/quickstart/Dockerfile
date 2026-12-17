@@ -25,5 +25,6 @@ COPY --from=frontend --chown=node:node /app/public ./public
 COPY --from=frontend --chown=node:node /app/standalone/qqq-server.mjs /app/standalone/security-headers.mjs /app/standalone/branding-assets.mjs /app/standalone/backend-prefixes.json ./
 COPY LICENSE ./LICENSE
 USER node
+RUN node --input-type=module -e "import { inlineScriptHashes } from './security-headers.mjs'; if (inlineScriptHashes('<script>ok</script>').length !== 1) process.exit(1)"
 EXPOSE 3000
 CMD ["node", "qqq-server.mjs"]
