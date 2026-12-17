@@ -43,7 +43,10 @@ jobs:
             for (const result of run.results) {
               const score = Number(byId.get(result.ruleId))
               if (score >= 7 || (!Number.isFinite(score) && result.level === 'error')) {
-                console.error('Blocking CodeQL result', result.ruleId)
+                const location = result.locations?.[0]?.physicalLocation
+                const path = location?.artifactLocation?.uri ?? 'unknown file'
+                const line = location?.region?.startLine ?? '?'
+                console.error('Blocking CodeQL result', result.ruleId, JSON.stringify(path), 'line', line)
                 process.exitCode = 1
               }
             }
