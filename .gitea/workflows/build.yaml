@@ -4,6 +4,10 @@
 name: build
 on:
   push:
+    branches: ['**']
+    tags: ['v*']
+  schedule:
+    - cron: '17 6 * * 1'
 permissions:
   contents: read
 
@@ -16,12 +20,54 @@ jobs:
       runner-labels: container-build
   maven:
     needs: [pr, security]
+    uses: self:KofTwentyTwo/ci-workflows/.gitea/workflows/maven.yaml@6d0b70f5102647adc6d12045aab49001985e37f4
+    with:
+      publish: false
+      node-version: '22.20.0'
+      prebuild: corepack enable && pnpm install --frozen-lockfile && pnpm typecheck && pnpm lint && pnpm test && pnpm build:export
+  # The standard pnpm test run already includes the bounded URL corpus.
+  fuzz:
+    if: github.event_name == 'schedule' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+    runs-on: container-build
+    timeout-minutes: 20
+    container:
+      image: node:22.23.4-bookworm@sha256:7702d8aa4d5910871692af4480eb3ba86f23047a6417a44d857d06c95d060d3f
+      volumes:
+        - /var/lib/gitea-job-workspace:${{ github.workspace }}
+    steps:
+      - uses: builtin:checkout
+        with:
+          persist-credentials: false
+      - name: Install the locked dependencies
+        run: corepack enable && pnpm install --frozen-lockfile
+      - name: Exercise the extended URL corpus
+        env:
+          QQQ_LONG_FUZZ: '1'
+        run: pnpm exec vitest run src/lib/utils/safe-url.fuzz.test.ts
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [pr, security, maven, fuzz]
     permissions:
       contents: write
       packages: write
-    uses: self:KofTwentyTwo/ci-workflows/.gitea/workflows/maven.yaml@6d0b70f5102647adc6d12045aab49001985e37f4
+    uses: self:KofTwentyTwo/ci-workflows/.gitea/workflows/release-maven.yaml@6d0b70f5102647adc6d12045aab49001985e37f4
     secrets:
       PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
     with:
-      node-version: '22.20.0'
-      prebuild: corepack enable && pnpm install --frozen-lockfile && pnpm typecheck && pnpm lint && pnpm test && pnpm build:export
+      publish-packages: true
+      publish-central: false
+      require-output-timestamp: true
+      release-files: target/qqq-frontend-next-*.jar
+      # The project ships a static TypeScript export and contains no Java sources.
+      checkstyle: false
+      prebuild: |
+        set -euo pipefail
+        archive=node-v22.20.0-linux-x64.tar.gz
+        curl -fsSL --retry 3 "https://nodejs.org/dist/v22.20.0/$archive" -o "/tmp/$archive"
+        echo "eeaccb0378b79406f2208e8b37a62479c70595e20be6b659125eb77dd1ab2a29  /tmp/$archive" | sha256sum -c -
+        mkdir -p /tmp/node
+        tar -xzf "/tmp/$archive" --strip-components=1 -C /tmp/node
+        export PATH="/tmp/node/bin:$PATH"
+        corepack enable
+        pnpm install --frozen-lockfile
+        pnpm build:export

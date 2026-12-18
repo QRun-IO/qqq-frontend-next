@@ -1,13 +1,12 @@
 # QQQ Frontend Next
 
-> **QBit integration branch (2026-11-04).** File delivery/preview, TypeScript editing and generic process controls use the QQQ UIUX APIs. See [current verification and dependency setup](docs/QBIT-RELEASE-STATUS.md) and [remaining release requirements](docs/QBIT-KNOWN-ISSUES.md). These changes are source/local snapshots, not part of the published RC.36 baseline described below.
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/QRun-IO/qqq-frontend-next/badge)](https://scorecard.dev/viewer/?uri=github.com/QRun-IO/qqq-frontend-next)
 
+QQQ renders application metadata from the versioned UI API as records, tables, processes and dashboards. Install the Next UI in an existing QQQ application as a static Maven artifact or run the web client locally against a development server.
 
-A metadata-driven admin UI for the QQQ low-code application framework, rewritten from React + Material UI to Next.js 16 + Tailwind CSS + shadcn/ui. The UI renders entirely from backend metadata — no table names, field lists, or navigation items are hardcoded in the frontend.
+## Install the published client
 
-**Published baseline: Next UI 1.0.0-RC.36**, which adds accessibility fixes: readable link text, 24px clear targets, h2 widget titles and skip-link focus to RC35. Confirm availability in the [RC36 GitHub release](https://github.com/QRun-IO/qqq-frontend-next/releases/tag/v1.0.0-RC.36) before installing; see the [RC36 notes](docs/releases/1.0.0-RC.36.md) for the preparation checkpoint and verification scope. [RC35](https://github.com/QRun-IO/qqq-frontend-next/releases/tag/v1.0.0-RC.35) was the previously verified public candidate at that checkpoint and remains immutable. Final 1.0 remains held for application soak and explicit owner approval.
-
-**Current roadmap and known issues:** [Next UI 1.0 tracker](https://github.com/QRun-IO/qqq/issues/713). GitHub issues are the source of truth for status and remaining work; see [issue tracking](docs/ISSUE-TRACKING.md).
+Use the [QRun-IO Gitea Maven registry](https://git.kof22.com/api/packages/QRun-IO/maven) and the version approved for your server. The example uses the published RC.46. Source changes on main can require a newer build. Verify a release tag and its checksums before updating a production application.
 
 ## Use it in a QQQ application
 
@@ -17,7 +16,7 @@ The dashboard is the default admin UI for QQQ 4.1+. Add the jar (managed by `qqq
 <dependency>
     <groupId>com.kingsrook.qqq</groupId>
     <artifactId>qqq-frontend-next</artifactId>
-    <version>1.0.0-RC.36</version>
+    <version>1.0.0-RC.46</version>
 </dependency>
 ```
 
@@ -35,8 +34,8 @@ How an existing QQQ backend application (for example one still on QQQ 0.x with t
 
 | Piece | Coordinates | Version |
 |---|---|---|
-| Next dashboard | `com.kingsrook.qqq:qqq-frontend-next` | `1.0.0-RC.13` (latest; [all versions](https://repo1.maven.org/maven2/com/kingsrook/qqq/qqq-frontend-next/)) |
-| QQQ BOM | `com.kingsrook.qqq:qqq-bom-pom` (import scope) | `4.1.0-RC.3` (manages `qqq-frontend-next` at `1.0.0-RC.11`, so pin `1.0.0-RC.13` explicitly) |
+| Next dashboard | `com.kingsrook.qqq:qqq-frontend-next` | `1.0.0-RC.46` ([registry](https://git.kof22.com/QRun-IO/-/packages)) |
+| QQQ BOM | `com.kingsrook.qqq:qqq-bom-pom` (import scope) | Check the managed Next UI version in your effective POM before overriding it. |
 | SQL Workbench QBit (optional) | `com.kingsrook.qbits:qbit-sql-workbench` | `1.0.0-RC.1` (built against QQQ `4.1.0-RC.2`) |
 | Container image (optional, separate Node server) | `ghcr.io/qrun-io/qqq-frontend-next` | `1.0.0-RC.13` |
 
