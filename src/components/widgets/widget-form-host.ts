@@ -31,6 +31,8 @@ import type { QFieldMetaData } from '@/types'
 export interface WidgetFormHost {
   /** The host screen's form. */
   form: UseFormReturn<Record<string, unknown>>
+  /** Host field labels for widgets with choices that depend on other form inputs. */
+  fieldsByName?: Record<string, QFieldMetaData>
   /** `true` while the host is submitting. */
   disabled: boolean
   /**

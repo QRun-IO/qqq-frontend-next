@@ -25,6 +25,8 @@ export interface TableWidgetColumn {
   type?: string
   header?: string
   accessor?: string
+  /** Optional companion field for a safe per-cell destination. CSV retains the original value. */
+  urlAccessor?: string
   /** CSS width: `fr` units share the space left by fixed widths (Material's grid template). */
   width?: string
   align?: string

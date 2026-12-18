@@ -185,6 +185,21 @@ describe('Sidebar', () => {
 
   // ─── Collapse / expand ────────────────────────────────────────────────────
 
+  it('reveals a new nested menu on publication and leaves unrelated groups closed', async () => {
+    const client = new QueryClient()
+    const tree = (routes: SidebarRoute[]) => (
+      <QueryClientProvider client={client}><Sidebar routes={routes} /></QueryClientProvider>
+    )
+    const { rerender } = renderWithoutProviders(tree(collapseRoutes), { wrapper: ThemeProvider })
+    expect(screen.queryByText('Orders')).not.toBeInTheDocument()
+    rerender(tree([...collapseRoutes, ...nestedRoutes]))
+    expect(await screen.findByText('Deep Item')).toBeVisible()
+    expect(screen.queryByText('Orders')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /collapse level one/i }))
+    rerender(tree(structuredClone([...collapseRoutes, ...nestedRoutes])))
+    expect(screen.queryByText('Deep Item')).not.toBeInTheDocument()
+  })
+
   it('renders collapse group header', () => {
     renderSidebar(collapseRoutes)
     expect(screen.getByText('Sales App')).toBeInTheDocument()

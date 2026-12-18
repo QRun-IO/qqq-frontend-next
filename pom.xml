@@ -22,7 +22,7 @@
 
    <name>QQQ Frontend Next</name>
    <description>Metadata-driven Next.js admin dashboard for QQQ, packaged for the QQQ Javalin server</description>
-   <url>https://github.com/QRun-IO/qqq-frontend-next</url>
+   <url>https://git.kof22.com/QRun-IO/qqq-frontend-next</url>
 
    <licenses>
       <license>
@@ -33,9 +33,9 @@
    </licenses>
 
    <scm>
-      <connection>scm:git:git://github.com/QRun-IO/qqq-frontend-next.git</connection>
-      <developerConnection>scm:git:ssh://github.com:QRun-IO/qqq-frontend-next.git</developerConnection>
-      <url>https://github.com/QRun-IO/qqq-frontend-next</url>
+      <connection>scm:git:https://git.kof22.com/QRun-IO/qqq-frontend-next.git</connection>
+      <developerConnection>scm:git:ssh://git@git.kof22.com:22/QRun-IO/qqq-frontend-next.git</developerConnection>
+      <url>https://git.kof22.com/QRun-IO/qqq-frontend-next</url>
    </scm>
 
    <developers>
@@ -105,7 +105,7 @@
             <artifactId>maven-jar-plugin</artifactId>
             <version>3.4.2</version>
             <executions>
-               <!-- Maven Central requires sources and javadoc jars; this artifact has no Java code. -->
+               <!-- Preserve the source and javadoc classifiers for this resource-only artifact. -->
                <execution>
                   <id>empty-sources</id>
                   <phase>package</phase>
@@ -135,7 +135,7 @@
 
    <profiles>
       <profile>
-         <!-- Release profile for Maven Central: sign and publish (used by qqq-orb mvn_jar_deploy) -->
+         <!-- Optional local artifact signing. The shared Gitea workflow owns publication. -->
          <id>release</id>
          <build>
             <plugins>
@@ -159,17 +159,6 @@
                         </goals>
                      </execution>
                   </executions>
-               </plugin>
-               <plugin>
-                  <groupId>org.sonatype.central</groupId>
-                  <artifactId>central-publishing-maven-plugin</artifactId>
-                  <version>0.8.0</version>
-                  <extensions>true</extensions>
-                  <configuration>
-                     <publishingServerId>central</publishingServerId>
-                     <autoPublish>true</autoPublish>
-                     <waitUntil>uploaded</waitUntil>
-                  </configuration>
                </plugin>
             </plugins>
          </build>

@@ -21,6 +21,7 @@
 
 'use client'
 
+import { DIALOG_BOUNDS } from '@/components/ui/controls'
 import React from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
@@ -162,7 +163,8 @@ export function KeyboardShortcutsDialog({ open, onClose, returnFocusRef, assista
           onCloseAutoFocus={handleCloseAutoFocus}
           className={cn(
             // a margin at the screen edges on phones (QRun-IO/qqq#708)
-            'fixed left-1/2 top-1/2 z-[2001] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2',
+            DIALOG_BOUNDS,
+            'fixed left-1/2 top-1/2 z-[2001] flex max-w-md -translate-x-1/2 -translate-y-1/2 flex-col',
             'rounded-xl border border-border bg-card shadow-lg',
             'focus:outline-none'
           )}
@@ -170,7 +172,7 @@ export function KeyboardShortcutsDialog({ open, onClose, returnFocusRef, assista
           aria-describedby={undefined}
         >
           {/* Header */}
-          <div className="flex items-center justify-between border-b border-border px-6 py-4">
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-4 py-3 sm:px-6 sm:py-4">
             <Dialog.Title className="text-base font-semibold text-foreground">
               Keyboard Shortcuts
             </Dialog.Title>
@@ -187,7 +189,7 @@ export function KeyboardShortcutsDialog({ open, onClose, returnFocusRef, assista
           </div>
 
           {/* Shortcut sections */}
-          <div className="max-h-[60vh] overflow-y-auto px-6 py-4">
+          <div className="min-h-0 max-h-[60dvh] overflow-y-auto px-4 py-4 sm:px-6">
             {sections.map((section, sectionIndex) => (
               <div key={section.title} className={cn(sectionIndex > 0 && 'mt-5')}>
                 <h3 className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
@@ -197,7 +199,7 @@ export function KeyboardShortcutsDialog({ open, onClose, returnFocusRef, assista
                   {section.shortcuts.map((shortcut) => (
                     <div
                       key={shortcut.description}
-                      className={cn('flex items-center justify-between py-1', !shortcut.modified && !singleKeys.enabled && 'opacity-50')}
+                      className={cn('flex flex-wrap items-center justify-between gap-2 py-1', !shortcut.modified && !singleKeys.enabled && 'opacity-50')}
                     >
                       <span className="text-sm text-foreground">{shortcut.description}</span>
                       <div className="flex items-center gap-1">
@@ -218,7 +220,7 @@ export function KeyboardShortcutsDialog({ open, onClose, returnFocusRef, assista
           </div>
 
           {/* Footer: the single-key switch (WCAG 2.1.4) */}
-          <div className="space-y-2 border-t border-border px-6 py-3">
+          <div className="shrink-0 space-y-2 border-t border-border px-4 py-3 sm:px-6">
             <label className="flex items-center justify-between gap-3 text-sm text-foreground pointer-coarse:min-h-11" data-qqq-id="single-key-shortcuts-switch">
               <span>
                 Single-key shortcuts

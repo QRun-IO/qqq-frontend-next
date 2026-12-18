@@ -27,6 +27,7 @@
  */
 'use client'
 
+import { useRestoreFocus } from '@/lib/hooks/use-restore-focus'
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { AlertTriangle, X } from 'lucide-react'
@@ -156,11 +157,13 @@ export function applyControlCode(state: Record<string, boolean>, controlCode: st
 function CompositeModal({ blockId, widgetName, children }: { blockId: string; widgetName: string; children: React.ReactNode }) {
   const control = useContext(ModalControlContext)
   const open = control?.isOpen(blockId) ?? false
+  const restoreFocus = useRestoreFocus(open)
   return (
     <DialogPrimitive.Root open={open} onOpenChange={(next) => { if (!next) control?.close(blockId) }}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50" />
         <DialogPrimitive.Content
+          onCloseAutoFocus={restoreFocus}
           aria-describedby={undefined}
           className={cn(
             'fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2',
@@ -195,6 +198,10 @@ function CompositeModal({ blockId, widgetName, children }: { blockId: string; wi
  */
 function CompositeContainer({ data, widgetName, actionCallback }: InnerProps & { data: QqqCompositeData }) {
   const host = useCompositeHost()
+  const blockId = typeof data.blockId === 'string' ? data.blockId : ''
+  const modal = Boolean(host?.isModalOpen && typeof data.modalMode === 'string' && data.modalMode && blockId)
+  const open = modal && Boolean(host?.isModalOpen?.(blockId))
+  const restoreFocus = useRestoreFocus(open)
   const blocks = asList<unknown>(data.blocks)
   if (!blocks) {
     return <WidgetPayloadNotice widgetName={widgetName} message={payloadProblem('composite', 'blocks')} />
@@ -238,13 +245,13 @@ function CompositeContainer({ data, widgetName, actionCallback }: InnerProps & {
   // a modal-mode composite on a host screen is a dialog that the host's //
   // BUTTON control codes open and close (Material CompositeWidget)      //
   /////////////////////////////////////////////////////////////////////////
-  const blockId = typeof data.blockId === 'string' ? data.blockId : ''
-  if (host?.isModalOpen && typeof data.modalMode === 'string' && data.modalMode && blockId) {
+  if (modal && host) {
     return (
-      <DialogPrimitive.Root open={host.isModalOpen(blockId)} onOpenChange={(open) => { if (!open) host.closeModal?.(blockId) }}>
+      <DialogPrimitive.Root open={open} onOpenChange={(open) => { if (!open) host.closeModal?.(blockId) }}>
         <DialogPrimitive.Portal>
           <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50" />
           <DialogPrimitive.Content
+          onCloseAutoFocus={restoreFocus}
             className="fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-[calc(100%-2rem)] max-w-5xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-y-auto rounded-xl border border-border bg-card p-4 shadow-lg"
             aria-describedby={undefined}
             data-qqq-id={`block-modal-${widgetName}-${blockId}`}

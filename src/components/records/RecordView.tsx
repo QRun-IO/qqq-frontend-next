@@ -22,6 +22,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo } from 'react'
 import Link from 'next/link'
+import { BackLink } from '@/components/layout/BackLink'
 import { useRouter, useSearchParams, usePathname } from 'next/navigation'
 import { Loader2, AlertCircle, RefreshCw, ShieldX, FileQuestion, ArrowLeft } from 'lucide-react'
 import type { QFieldMetaData, QInstance, QTableMetaData, QRecord, QWidgetMetaData, QProcessMetaData, QAssociation, QTableSection } from '@/types'
@@ -583,14 +584,7 @@ function RecordViewContent({
           data-qqq-id={viewId}
         >
           {/* Back link — returns to source page if navigated from another record, otherwise table list */}
-          <Link
-            href={safeFromPath || `/app/${tableMetaData.name}`}
-            className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors pointer-coarse:min-h-11"
-            data-qqq-id="link-back-to-table"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            Back to {fromLabel || tableMetaData.label}
-          </Link>
+          <BackLink href={safeFromPath || `/app/${tableMetaData.name}`} label={fromLabel || tableMetaData.label} qqqId="link-back-to-table" />
 
           <div className={cn(hasSidebar && 'lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-6')}>
             {hasSidebar && <RecordViewSidebar sections={orderedSections} onNavigate={navigateToSection} />}

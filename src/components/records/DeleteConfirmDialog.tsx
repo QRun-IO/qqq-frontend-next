@@ -20,6 +20,7 @@
 
 'use client'
 
+import { DIALOG_ACTIONS } from '@/components/ui/controls'
 import React from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
@@ -174,7 +175,7 @@ export function DeleteConfirmDialog({
             </div>
 
             {/* Footer */}
-            <div className="flex items-center justify-end gap-3 rounded-b-lg bg-muted px-6 py-4" data-qqq-id="delete-confirmation-actions">
+            <div className={`${DIALOG_ACTIONS} rounded-b-lg`} data-qqq-id="delete-confirmation-actions">
               <button
                 type="button"
                 onClick={onClose}

@@ -15,7 +15,7 @@
  */
 
 /** @file Access editor behavior: stable selections, grant sources and API failures. */
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, it, expect, vi } from 'vitest'
@@ -82,6 +82,24 @@ describe('Access editor', () => {
 
 
 describe('Paged permission matrix', () => {
+  it('keeps the chosen page when no search was entered after opening the editor', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.mocked(fetchWidgetData).mockResolvedValue({ type: 'AUTHENTIK_ACCESS_EDITOR', fields: [{
+        total: 0, page: 0, pageSize: 25, apps: [], rows: [],
+      }] })
+      const selected = Array.from({ length: 26 }, (_, i) => ({ id: 'grant' + i, label: 'Grant ' + i }))
+      setup([{ name: 'permissions', label: 'Direct permissions', catalogWidget: 'grantEditor', selected }])
+      fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'selected' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+      expect(screen.getByLabelText('grant25')).toBeChecked()
+      await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+      expect(screen.getByLabelText('grant25')).toBeChecked()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('accepts the live QQQ payload that omits empty application names and IDs', async () => {
     vi.mocked(fetchWidgetData).mockResolvedValue({ type: 'AUTHENTIK_ACCESS_EDITOR', fields: [{
       total: 1, page: 0, pageSize: 25, apps: [{ label: 'Other' }],

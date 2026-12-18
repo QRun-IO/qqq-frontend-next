@@ -21,6 +21,7 @@
 
 'use client'
 
+import { DIALOG_ACTIONS, DIALOG_BOUNDS } from '@/components/ui/controls'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { useQuery } from '@tanstack/react-query'
@@ -59,6 +60,7 @@ export function VariantPicker({ open, tableName, variantTableLabel, selected, on
   const [searchTerm, setSearchTerm] = useState('')
   const [highlighted, setHighlighted] = useState<TableVariant | null>(selected ?? null)
   const searchInputRef = useRef<HTMLInputElement>(null)
+  const selectedOptionRef = useRef<HTMLButtonElement>(null)
   const variantsQuery = useQuery({
     queryKey: [...queryKeys.tableRecords(tableName), 'variants'],
     queryFn: () => fetchTableVariants(tableName),
@@ -77,6 +79,9 @@ export function VariantPicker({ open, tableName, variantTableLabel, selected, on
     const term = searchTerm.trim().toLowerCase()
     return (variantsQuery.data ?? []).filter((v) => !term || String(v.name ?? v.id).toLowerCase().includes(term))
   }, [variantsQuery.data, searchTerm])
+  useEffect(() => {
+    if (open && highlighted) selectedOptionRef.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [open, highlighted, variants])
   const same = (a: TableVariant | null | undefined, b: TableVariant) => Boolean(a) && String(a!.id) === String(b.id) && a!.type === b.type
 
   /**
@@ -112,11 +117,11 @@ export function VariantPicker({ open, tableName, variantTableLabel, selected, on
         <DialogPrimitive.Content
           data-qqq-id="variant-picker-dialog"
           onCloseAutoFocus={restoreFocus}
-          className="fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-card shadow-lg focus:outline-none"
+          className={`${DIALOG_BOUNDS} flex flex-col fixed left-1/2 top-1/2 z-50 max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-card shadow-lg focus:outline-none`}
           aria-describedby="variant-picker-description"
           onOpenAutoFocus={(e) => { e.preventDefault(); searchInputRef.current?.focus() }}
         >
-          <div className="flex items-center justify-between border-b border-border px-6 py-4">
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6 sm:py-4">
             <DialogPrimitive.Title className="text-lg font-semibold text-foreground">{variantTableLabel}</DialogPrimitive.Title>
             <DialogPrimitive.Close asChild>
               <button type="button" aria-label="Close dialog" className="rounded-md p-1 text-muted-foreground hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring">
@@ -125,7 +130,7 @@ export function VariantPicker({ open, tableName, variantTableLabel, selected, on
             </DialogPrimitive.Close>
           </div>
 
-          <div className="space-y-4 px-6 py-4">
+          <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-4 py-4 sm:px-6">
             <p id="variant-picker-description" className="text-sm text-muted-foreground">
               Select the {variantTableLabel} to be used on this table:
             </p>
@@ -159,12 +164,13 @@ export function VariantPicker({ open, tableName, variantTableLabel, selected, on
               <p role="status" className="py-2 text-center text-sm text-muted-foreground">No {variantTableLabel} options found.</p>
             )}
             {variants.length > 0 && (
-              <div role="listbox" aria-label={`${variantTableLabel} options`} className="max-h-60 overflow-y-auto rounded-md border border-border bg-background">
+              <div role="listbox" aria-label={`${variantTableLabel} options`} className="min-h-12 max-h-60 overflow-y-auto rounded-md border border-border bg-background">
                 {variants.map((variant) => {
                   const isSelected = same(highlighted, variant)
                   return (
                     <button
                       key={`${variant.type}-${variant.id}`}
+                      ref={isSelected ? selectedOptionRef : undefined}
                       type="button"
                       role="option"
                       aria-selected={isSelected}
@@ -184,7 +190,7 @@ export function VariantPicker({ open, tableName, variantTableLabel, selected, on
             )}
           </div>
 
-          <div className="flex items-center justify-end gap-3 rounded-b-lg border-t border-border bg-muted px-6 py-4">
+          <div className={`${DIALOG_ACTIONS} rounded-b-lg`}>
             <button type="button" onClick={onCancel} data-qqq-id="variant-picker-cancel"
               className="inline-flex items-center gap-2 rounded-md border border-input bg-card px-4 py-2 text-sm font-medium text-foreground hover:bg-accent focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2">
               Cancel

@@ -273,7 +273,7 @@ export function CommandMenu({ open, onClose, navTargets, metaData, helpOnly: ope
   return (
     // Backdrop
     <div
-      className="fixed inset-0 flex items-start justify-center pt-[10vh] sm:pt-[15vh]"
+      className="fixed inset-0 flex items-start justify-center px-4 pt-[10dvh] sm:pt-[15dvh]"
       style={{ zIndex: 'var(--qqq-z-toast)' } as React.CSSProperties}
       data-qqq-id="command-menu-backdrop"
     >
@@ -285,7 +285,7 @@ export function CommandMenu({ open, onClose, navTargets, metaData, helpOnly: ope
 
       {/* Command palette */}
       <div
-        className="relative z-10 w-full max-w-lg rounded-xl border border-border bg-card shadow-lg"
+        className="relative z-10 w-full min-w-0 max-w-lg overflow-hidden rounded-xl border border-border bg-card shadow-lg"
         data-qqq-id="command-menu"
         role="dialog"
         aria-label="Command palette"
@@ -293,7 +293,7 @@ export function CommandMenu({ open, onClose, navTargets, metaData, helpOnly: ope
         ref={dialogRef}
         onKeyDown={trapFocus}
       >
-        <Command shouldFilter={false} label="Command palette" value={selectedValue} onValueChange={setSelectedValue} onKeyDown={handlePaletteKeyDown}>
+        <Command className="flex max-h-[80dvh] flex-col overflow-y-auto overscroll-contain sm:max-h-[70dvh]" shouldFilter={false} label="Command palette" value={selectedValue} onValueChange={setSelectedValue} onKeyDown={handlePaletteKeyDown}>
           {/* Search input */}
           <div className="flex items-center gap-2 border-b border-border px-4 py-3">
             <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -318,7 +318,7 @@ export function CommandMenu({ open, onClose, navTargets, metaData, helpOnly: ope
 
           {/* Results list */}
           <Command.List
-            className="max-h-80 overflow-y-auto py-2"
+            className="min-h-0 max-h-80 overflow-y-auto py-2"
             aria-label="Navigation results"
             aria-live="polite"
             data-qqq-id="command-menu-results"
@@ -446,7 +446,7 @@ export function CommandMenu({ open, onClose, navTargets, metaData, helpOnly: ope
 
           {/* Footer hint */}
           <div className="border-t border-border px-4 py-2">
-            <div className="flex gap-4 text-xs text-muted-foreground">
+            <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground">
               <span>
                 <kbd className="rounded border border-border px-1 py-0.5 font-mono">↑↓</kbd>{' '}
                 navigate

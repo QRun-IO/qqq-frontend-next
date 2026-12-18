@@ -214,7 +214,7 @@ export interface AssistantPendingAction {
   id: number
   /** Current, authorized detail returned by the individual action endpoint. */
   changes?: AssistantPendingActionRender['changes']
-  status: 'PENDING' | 'RUNNING' | 'EXECUTED' | 'FAILED' | 'REJECTED' | 'EXPIRED'
+  status: 'PREPARING' | 'PENDING' | 'RUNNING' | 'EXECUTED' | 'FAILED' | 'REJECTED' | 'EXPIRED'
   toolName: string
   tableName: string
   recordId?: string | null

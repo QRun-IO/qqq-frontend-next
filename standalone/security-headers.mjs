@@ -26,6 +26,7 @@
 import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { brotliDecompressSync, gunzipSync, inflateSync } from 'node:zlib'
+import { parse } from 'parse5'
 
 /** Backend route prefixes the standalone server forwards (shared with next.config.ts). */
 export const BACKEND_PREFIXES = createRequire(import.meta.url)('./backend-prefixes.json')
@@ -65,8 +66,6 @@ export const CONTENT_SECURITY_POLICY = 'Content-Security-Policy'
 
 const DIRECTIVE_NAME = /^[a-z][a-z0-9-]*$/
 const SOURCE_TOKEN = /^[^\s;,]+$/
-const SCRIPT_ELEMENT = /<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi
-const SRC_ATTRIBUTE = /(^|\s)src\s*=/i
 
 /**
  * Whether a request path is one the server forwards to the QQQ backend.
@@ -160,9 +159,15 @@ export function parseSourceAdditions(text) {
  */
 export function inlineScriptHashes(html) {
   const hashes = new Set()
-  for (const [, attributes, body] of html.matchAll(SCRIPT_ELEMENT)) {
-    if (SRC_ATTRIBUTE.test(attributes)) continue
-    hashes.add(`'sha256-${createHash('sha256').update(body.replace(/\r\n?/g, '\n'), 'utf8').digest('base64')}'`)
+  const document = parse(html)
+  const pending = [document]
+  while (pending.length) {
+    const node = pending.pop()
+    if (node.tagName === 'script' && !node.attrs.some(attr => attr.name === 'src')) {
+      const body = node.childNodes.map(child => child.value ?? '').join('')
+      hashes.add(`'sha256-${createHash('sha256').update(body, 'utf8').digest('base64')}'`)
+    }
+    for (let i = (node.childNodes?.length ?? 0) - 1; i >= 0; i--) pending.push(node.childNodes[i])
   }
   return [...hashes]
 }

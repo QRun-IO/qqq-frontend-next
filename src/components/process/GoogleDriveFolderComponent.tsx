@@ -124,7 +124,7 @@ export function GoogleDriveFolderComponent({ index }: GoogleDriveFolderComponent
         callback: (token) => {
           if (!isCurrent()) return
           if (token.error || !token.access_token) { fail('Google Drive authorization failed. Please try again.'); return }
-          if (!token.scope?.split(/\s+/).includes('https://www.googleapis.com/auth/drive')) {
+          if (!token.scope?.split(/\s+/).some(scope => scope === 'https://www.googleapis.com/auth/drive')) {
             fail('You must allow access to Google Drive after you sign in. Please try again.'); return
           }
           if (!token.expires_in || !Number.isFinite(Number(token.expires_in)) || Number(token.expires_in) <= 0) {

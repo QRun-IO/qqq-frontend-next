@@ -25,6 +25,7 @@
 
 'use client'
 
+import { DIALOG_BOUNDS } from '@/components/ui/controls'
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
@@ -464,7 +465,7 @@ export function SavedBulkLoadProfiles({
                 void submit()
               }
             }}
-            className="fixed left-1/2 top-1/2 z-50 w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-card p-6 shadow-lg focus:outline-none">
+            className={`${DIALOG_BOUNDS} fixed left-1/2 top-1/2 z-50 max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-card p-4 sm:p-6 shadow-lg focus:outline-none`}>
             <div className="mb-4 flex items-center justify-between gap-2">
               <DialogPrimitive.Title className="text-lg font-semibold text-foreground">{title}</DialogPrimitive.Title>
               <DialogPrimitive.Close className="rounded p-1 text-muted-foreground hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring" aria-label="Close" data-qqq-id="button-close-saved-bulk-load-profile-dialog">
@@ -477,7 +478,7 @@ export function SavedBulkLoadProfiles({
                 ? `Are you sure you want to delete the bulk ${lower} profile '${current?.label ?? ''}'?`
                 : `Are you sure you want to update the bulk ${lower} profile '${current?.label ?? ''}'?`}
             </p>
-            <div className="mt-4 flex justify-end gap-2">
+            <div className="mt-4 flex flex-wrap justify-end gap-2">
               <DialogPrimitive.Close ref={cancelButtonRef} className="rounded border border-input px-3 py-1.5 text-sm hover:bg-accent focus:outline-none focus:ring-2 focus:ring-ring" data-qqq-id="button-cancel-saved-bulk-load-profile">
                 Cancel
               </DialogPrimitive.Close>

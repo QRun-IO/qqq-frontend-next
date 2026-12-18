@@ -38,6 +38,22 @@ test.describe('Process Run — importData process', () => {
     await waitForProcessReady(page, PROCESS_NAME)
   })
 
+  test('cancel process keeps the safe choice focused and both actions reachable on a phone', async ({ page }) => {
+    const cancel = page.getByRole('button', { name: 'Cancel', exact: true })
+    await cancel.click()
+    const dialog = page.getByRole('dialog', { name: 'Cancel Process?' })
+    const stay = dialog.getByRole('button', { name: 'Stay on Page' })
+    await expect(stay).toBeFocused()
+    await page.setViewportSize({ width: 320, height: 320 })
+    await expect(dialog).toBeInViewport({ ratio: 1 })
+    expect((await dialog.boundingBox())!.x).toBeGreaterThanOrEqual(12)
+    await expect(stay).toBeInViewport({ ratio: 1 })
+    await expect(dialog.getByRole('button', { name: 'Cancel Process' })).toBeInViewport({ ratio: 1 })
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await expect(cancel).toBeFocused()
+  })
+
   test('renders the process run container', async ({ page }) => {
     await expect(page.locator(`[data-qqq-id="process-run-${PROCESS_NAME}"]`)).toBeVisible()
     await checkA11y(page)

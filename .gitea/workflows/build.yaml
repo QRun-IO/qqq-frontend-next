@@ -4,10 +4,99 @@
 name: build
 on:
   push:
+    branches: ['**']
+    tags: ['v*']
+  schedule:
+    - cron: '17 6 * * 1'
+permissions:
+  contents: read
+
 jobs:
-  maven:
-    uses: self:KofTwentyTwo/ci-workflows/.gitea/workflows/maven.yaml@v1
-    secrets: inherit
+  pr:
+    uses: self:KofTwentyTwo/ci-workflows/.gitea/workflows/pr-gates.yaml@6d0b70f5102647adc6d12045aab49001985e37f4
+  security:
+    uses: self:KofTwentyTwo/ci-workflows/.gitea/workflows/security.yaml@6d0b70f5102647adc6d12045aab49001985e37f4
     with:
+      runner-labels: container-build
+  maven:
+    needs: [pr, security]
+    uses: self:KofTwentyTwo/ci-workflows/.gitea/workflows/maven.yaml@6d0b70f5102647adc6d12045aab49001985e37f4
+    with:
+      publish: false
       node-version: '22.20.0'
       prebuild: corepack enable && pnpm install --frozen-lockfile && pnpm typecheck && pnpm lint && pnpm test && pnpm build:export
+  # The standard pnpm test run already includes the bounded URL corpus.
+  fuzz:
+    if: github.event_name == 'schedule' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+    runs-on: container-build
+    timeout-minutes: 20
+    container:
+      image: node:22.23.4-bookworm@sha256:7702d8aa4d5910871692af4480eb3ba86f23047a6417a44d857d06c95d060d3f
+      volumes:
+        - /var/lib/gitea-job-workspace:${{ github.workspace }}
+    steps:
+      - uses: builtin:checkout
+        with:
+          persist-credentials: false
+      - name: Install the locked dependencies
+        run: corepack enable && pnpm install --frozen-lockfile
+      - name: Exercise the extended URL corpus
+        env:
+          QQQ_LONG_FUZZ: '1'
+        run: pnpm exec vitest run src/lib/utils/safe-url.fuzz.test.ts
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [pr, security, maven, fuzz]
+    permissions:
+      contents: write
+      packages: read
+    uses: self:KofTwentyTwo/ci-workflows/.gitea/workflows/release-maven.yaml@e43a442ec6f84b9fbc6f6fd6b33122951d0314ad
+    with:
+      verified-draft: true
+      publish-release: false
+      publish-packages: false
+      publish-central: false
+      require-output-timestamp: true
+      release-files: |
+        target/qqq-frontend-next-*.jar
+        /tmp/qqq-frontend-next-*-web.cdx.json
+      # The project ships a static TypeScript export and contains no Java sources.
+      checkstyle: false
+      prebuild: |
+        set -euo pipefail
+        archive=node-v22.20.0-linux-x64.tar.gz
+        curl -fsSL --retry 3 "https://nodejs.org/dist/v22.20.0/$archive" -o "/tmp/$archive"
+        echo "eeaccb0378b79406f2208e8b37a62479c70595e20be6b659125eb77dd1ab2a29  /tmp/$archive" | sha256sum -c -
+        mkdir -p /tmp/node
+        tar -xzf "/tmp/$archive" --strip-components=1 -C /tmp/node
+        export PATH="/tmp/node/bin:$PATH"
+        corepack enable
+        pnpm install --frozen-lockfile
+        pnpm build:export
+        # The main JAR contains the pnpm export. Its Maven dependency graph alone is empty.
+        tools=$(mktemp -d)
+        curl -fsSLo "$tools/trivy.tgz" https://github.com/aquasecurity/trivy/releases/download/v0.76.1/trivy_0.76.1_Linux-64bit.tar.gz
+        echo "c7cbe3137fb8a48a17574bede3dd6beb16742d1e9772929940fc90082c39d9c0  $tools/trivy.tgz" | sha256sum -c -
+        tar -xzf "$tools/trivy.tgz" -C "$tools" trivy
+        curl -fsSLo "$tools/cyclonedx" https://github.com/CycloneDX/cyclonedx-cli/releases/download/v0.33.1/cyclonedx-linux-x64
+        echo "bfc8b2538da86fe239bc53658bbb63c1c8c510a293c1e6891aa5bea5d3c58746  $tools/cyclonedx" | sha256sum -c -
+        chmod +x "$tools/cyclonedx"
+        mkdir "$tools/graph"
+        cp pnpm-lock.yaml package.json "$tools/graph/"
+        "$tools/trivy" fs --offline-scan --no-progress --format cyclonedx --output "$tools/graph.json" "$tools/graph"
+        sbom="/tmp/$PROJECT-$VERSION-web.cdx.json"
+        "$tools/cyclonedx" convert --input-file "$tools/graph.json" --input-format json --output-file "$sbom" --output-format json --output-version v1_6
+        "$tools/cyclonedx" validate --input-file "$sbom" --input-format json --input-version v1_6 --fail-on-errors
+        node -e 'if (!require(process.argv[1]).components.some(c => c.name === "next")) throw Error("Missing Next.js dependency")' "$sbom"
+
+  attest:
+    needs: release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && needs.release.result == 'success'
+    permissions:
+      actions: read
+      contents: write
+      packages: write
+    uses: self:KofTwentyTwo/ci-workflows/.gitea/workflows/release-attest.yaml@a972275a1478d763ce8abd11584b366c85199bf9
+    with:
+      manifest-sha256: ${{ needs.release.outputs.manifest-sha256 }}
+      publish: true

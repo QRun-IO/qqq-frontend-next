@@ -1,0 +1,20 @@
+{
+   "schemaVersion": 1,
+   "badge": {
+      "applicability": "required",
+      "reason": "The Next UI is a public Apache-2.0 Product distributed as a Maven artifact.",
+      "projectUrl": null,
+      "evidence": "docs/security/best-practices.md"
+   },
+   "fuzzing": {
+      "applicability": "required",
+      "reason": "Server-provided widget links must preserve the navigation origin and reject ambiguous or unsafe destinations.",
+      "targets": [
+         "src/lib/utils/safe-url.ts",
+         "src/lib/utils/safe-url.fuzz.test.ts"
+      ],
+      "command": "pnpm exec vitest run src/lib/utils/safe-url.fuzz.test.ts",
+      "workflow": ".gitea/workflows/build.yaml",
+      "evidence": "docs/security/fuzzing.md"
+   }
+}

@@ -192,6 +192,8 @@ describe('dashboard policy (QRun-IO/qqq#734)', () => {
   it('hashes each distinct inline script as the browser does, skipping external scripts', () => {
     expect(inlineScriptHashes(DOCUMENT)).toEqual(DOCUMENT_HASHES)
     expect(inlineScriptHashes('<p>no scripts</p>')).toEqual([])
+    expect(inlineScriptHashes('<!-- <script>ignored</script> --><script src="x>y"></script>')).toEqual([])
+    expect(inlineScriptHashes('<SCRIPT data-note="x>y">one\r\ntwo</SCRIPT>')).toEqual(inlineScriptHashes('<script>one\ntwo</script>'))
   })
 
   it('allows the OAUTH2 or AUTH_0 identity provider origin from the authentication metadata', () => {

@@ -22,6 +22,8 @@
 
 'use client'
 
+import { useRestoreFocus } from '@/lib/hooks/use-restore-focus'
+import { DIALOG_BOUNDS } from '@/components/ui/controls'
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import * as AlertDialog from '@radix-ui/react-alert-dialog'
@@ -165,6 +167,7 @@ function PanelBody({ assistant, engine, wide, titleId, composerRef }: PanelBodyP
   const [railStatus, setRailStatus] = useState<AssistantConversationStatus>('ACTIVE')
   const [renaming, setRenaming] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const restoreDeleteFocus = useRestoreFocus(confirmDelete)
   /** The rail row whose delete is being confirmed; the open conversation when null. */
   const [rowDelete, setRowDelete] = useState<AssistantConversation | null>(null)
   const [dismissedRoute, setDismissedRoute] = useState<string | null>(null)
@@ -572,10 +575,10 @@ function PanelBody({ assistant, engine, wide, titleId, composerRef }: PanelBodyP
       <AlertDialog.Root open={confirmDelete} onOpenChange={(open) => { setConfirmDelete(open); if (!open) setRowDelete(null) }}>
         <AlertDialog.Portal>
           <AlertDialog.Overlay className="fixed inset-0 z-[2200] bg-black/40" />
-          <AlertDialog.Content className="fixed left-1/2 top-1/2 z-[2201] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-card p-5 shadow-lg focus:outline-none" data-qqq-id="assistant-delete-dialog">
+          <AlertDialog.Content onCloseAutoFocus={restoreDeleteFocus} className={`${DIALOG_BOUNDS} fixed left-1/2 top-1/2 z-[2201] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-card p-5 shadow-lg focus:outline-none`} data-qqq-id="assistant-delete-dialog">
             <AlertDialog.Title className="text-base font-semibold text-foreground">Delete this conversation?</AlertDialog.Title>
             <AlertDialog.Description className="mt-1 text-sm text-muted-foreground">{conversationTitle(rowDelete ?? conversation)} and its messages are deleted. This cannot be undone.</AlertDialog.Description>
-            <div className="mt-4 flex justify-end gap-2">
+            <div className="mt-4 flex flex-wrap justify-end gap-2">
               <AlertDialog.Cancel className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11">Cancel</AlertDialog.Cancel>
               <AlertDialog.Action
                 className="rounded-md bg-destructive px-3 py-1.5 text-sm font-medium text-destructive-foreground hover:bg-destructive/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11"

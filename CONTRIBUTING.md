@@ -1,5 +1,9 @@
 # Contributing
 
+## Sign and describe changes
+
+Follow [KofTwentyTwo standards](https://git.kof22.com/KofTwentyTwo/standards). Use Conventional Commits such as `fix(api): preserve the selected record`. Sign each commit and include the Developer Certificate of Origin (DCO) sign-off with `git commit -S -s`. Include the required model attribution when applicable. Document any impact on metadata, permissions, generated clients and compatibility with existing applications. Use [private security reporting](SECURITY.md) for sensitive findings.
+
 ## Branching: trunk-based on `main`
 
 `main` is the only long-lived branch. There is no `develop`, `release/*` or `hotfix/*` branch.
@@ -49,3 +53,7 @@ A feature that needs new backend calls lands in this order:
 
 `OFF_SPEC_CALLS` in `ui-api-calls.ts` is a shrinking list of calls that predate the extension point.
 `OFF_SPEC_CEILING` caps it: lower the ceiling as entries move onto specs, and never raise it.
+
+## Commit certification
+
+Use [Conventional Commits](https://www.conventionalcommits.org/) and sign each commit cryptographically. Use `git commit -S -s` to include a `Signed-off-by` trailer after you personally certify the [Developer Certificate of Origin](https://developercertificate.org/). Credit AI assistance in a separate co-author trailer. Never sign on another person's behalf.

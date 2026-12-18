@@ -76,7 +76,7 @@ export default function JobsPopover({
       ref={panel}
       role="dialog"
       aria-label="Jobs"
-      className="fixed left-2 right-2 top-[calc(var(--qqq-header-height)+0.25rem)] z-50 max-h-[75vh] overflow-y-auto rounded-xl border border-border bg-card shadow-lg sm:absolute sm:left-auto sm:top-full sm:mt-2 sm:w-96"
+      className="fixed left-2 right-2 top-[calc(var(--qqq-header-height)+0.25rem)] z-50 max-h-[min(75dvh,calc(100dvh-var(--qqq-header-height)-1rem))] overflow-y-auto overscroll-contain rounded-xl border border-border bg-card shadow-lg sm:absolute sm:left-auto sm:top-full sm:mt-2 sm:w-96"
       data-qqq-id="jobs-popover"
     >
       <div className="flex items-center justify-between border-b border-border px-4">

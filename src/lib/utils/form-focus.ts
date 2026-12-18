@@ -21,6 +21,29 @@
  */
 
 /**
+ * Put focus on the first available input without activating a button or a locked reference.
+ * @param root - Form or dialog whose fields have mounted.
+ * @returns Whether a field took focus.
+ */
+export function focusFirstEditable(root: HTMLElement): boolean {
+  const controls = root.querySelectorAll<HTMLElement>('input, textarea, select, [role="combobox"], [role="switch"]')
+  for (const control of controls) {
+    if (control.tabIndex < 0 || control.matches(':disabled, [readonly], [type="hidden"], [aria-disabled="true"]')) continue
+    control.focus({ preventScroll: true })
+    if (document.activeElement === control) return true
+  }
+  return false
+}
+
+/**
+ * Give a mounted Radix form its initial focus. Keep the default fallback when no input is enabled.
+ * @param event - FocusScope mount event.
+ */
+export function focusDialogInput(event: Event) {
+  if (event.currentTarget instanceof HTMLElement && focusFirstEditable(event.currentTarget)) event.preventDefault()
+}
+
+/**
  * Finds a field's control in the form by the `data-qqq-id` the form puts on every control.
  *
  * @param form - The form element.

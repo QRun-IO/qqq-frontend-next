@@ -157,8 +157,8 @@ export function ColumnStatsDialog({ tableName, fieldName, fieldLabel, fieldType,
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50" />
         <DialogPrimitive.Content aria-describedby={undefined} onCloseAutoFocus={restoreFocus} data-qqq-id="dialog-column-stats"
-          className="fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-full max-w-3xl -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border border-border bg-card shadow-lg focus:outline-none">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-4">
+          className="fixed left-1/2 top-1/2 z-50 flex max-h-[85dvh] w-[calc(100%-2rem)] max-w-3xl -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border border-border bg-card shadow-lg focus:outline-none">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 [overflow-wrap:anywhere] sm:px-6 sm:py-4">
             <DialogPrimitive.Title className="min-w-0 flex-[1_0_100%] break-words text-lg font-semibold text-foreground sm:flex-1">Column Statistics for {fieldLabel}</DialogPrimitive.Title>
             <div className="ml-auto flex shrink-0 items-center gap-2">
               <button type="button" onClick={() => statsQuery.refetch()} disabled={statsQuery.isFetching} data-qqq-id="button-column-stats-refresh"
@@ -174,7 +174,7 @@ export function ColumnStatsDialog({ tableName, fieldName, fieldLabel, fieldType,
               </DialogPrimitive.Close>
             </div>
           </div>
-          <div className="flex-1 overflow-y-auto px-6 py-4">
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
             {statsQuery.isFetching && !data && (
               <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />Calculating statistics...</p>
             )}

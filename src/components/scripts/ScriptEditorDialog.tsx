@@ -27,6 +27,7 @@
 
 'use client'
 
+import { DIALOG_ACTIONS } from '@/components/ui/controls'
 import React, { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
@@ -185,15 +186,15 @@ export function ScriptEditorDialog({
           onInteractOutside={(event) => event.preventDefault()}
           aria-describedby={undefined}
           className={cn(
-            'fixed left-1/2 top-1/2 z-50 flex max-h-[92vh] w-[calc(100%-2rem)] max-w-6xl -translate-x-1/2 -translate-y-1/2 flex-col',
+            'fixed left-1/2 top-1/2 z-50 flex max-h-[92dvh] w-[calc(100%-2rem)] max-w-6xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-y-auto overscroll-contain',
             'rounded-lg border border-border bg-card shadow-lg focus:outline-none'
           )}
           data-qqq-id={`dialog-script-editor-${idKey}`}
         >
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border p-4">
-            <DialogPrimitive.Title className="text-lg font-semibold text-foreground">{title}</DialogPrimitive.Title>
-            <div className="flex items-center gap-2">
-              <div role="group" aria-label="Tools" className="flex items-center gap-1">
+            <DialogPrimitive.Title className="min-w-0 text-lg font-semibold text-foreground [overflow-wrap:anywhere]">{title}</DialogPrimitive.Title>
+            <div className="flex min-w-0 items-center gap-2">
+              <div role="group" aria-label="Tools" className="flex min-w-0 flex-wrap items-center gap-1">
                 <span className="text-sm text-muted-foreground" aria-hidden="true">Tools:</span>
                 {testFields && (
                   <button
@@ -353,7 +354,7 @@ export function ScriptEditorDialog({
             </div>
             {error && <p role="alert" className={ALERT_CLASS} data-qqq-id={`script-editor-error-${idKey}`}>{error}</p>}
           </div>
-          <div className="flex items-center justify-end gap-3 rounded-b-lg border-t border-border bg-muted px-4 py-3">
+          <div className={`${DIALOG_ACTIONS} rounded-b-lg`}>
             <button
               type="button"
               className={BUTTON_CLASS}

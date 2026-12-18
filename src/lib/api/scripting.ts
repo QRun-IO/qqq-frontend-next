@@ -36,9 +36,15 @@ const provenance = z.object({ repository: z.string(), commitSha: z.string().rege
 const draft = z.object({ revisionId: id, sourceSha256: z.string().regex(/^[a-f0-9]{64}$/), files: z.array(file).min(1).max(200), provenance: provenance.nullish() })
 const build = z.object({
   buildId: id, success: z.boolean(), artifactId: nullableId, artifactVersion: nullableId,
+  revisionId: nullableId.optional(), capabilityFree: z.boolean().optional(), contextTestPassed: z.boolean().optional(),
   diagnostics: z.array(z.object({ file: z.string(), line: z.number().int(), column: z.number().int(), code: z.string(), message: z.string() })).max(100),
 })
 const result = z.object({ executionId: id, status: z.string(), message: z.string().nullable(), contextJson: z.string().nullable() })
+const contextResult = result.extend({ contextJson: result.shape.contextJson.default(null) })
+const scalarResultSchema = z.object({
+  field: z.string().max(100).regex(/\S/),
+  expectedValue: z.string().max(4096).optional(),
+}).strict()
 
 /** Explicit read grant; runtime rechecks every table, field and budget. */
 export const scriptCapabilitySchema = z.object({
@@ -152,7 +158,9 @@ export async function compileScriptRevision(scriptId: string | number, revisionI
  * @returns Bounded diagnostic details.
  */
 export async function getScriptBuild(scriptId: string | number, buildId: number, signal?: AbortSignal): Promise<ScriptBuild> {
-  return build.parse(await apiClient.get(`${scriptProjectPath(scriptId)}/builds/${id.parse(buildId)}`, { signal }))
+  const selected = build.parse(await apiClient.get(`${scriptProjectPath(scriptId)}/builds/${id.parse(buildId)}`, { signal }))
+  if (selected.buildId !== buildId) throw new Error('Unexpected script build')
+  return selected
 }
 
 /**
@@ -162,10 +170,12 @@ export async function getScriptBuild(scriptId: string | number, buildId: number,
  * @param input - JSON context fixture.
  * @param capabilities - Granted subset of the build declarations.
  * @param signal - Cancels observation, not server execution.
- * @returns Audited execution status and context JSON.
+ * @param scalarResult - Optional check for scripting 1.1+. The server verifies this outside the worker.
+ * @returns Audited execution status and context JSON when present.
  */
-export async function testScriptContext(scriptId: string | number, buildId: number, input: Record<string, unknown>, capabilities: ScriptCapability[], signal?: AbortSignal): Promise<ScriptContextResult> {
-  return result.parse(await apiClient.post(`${scriptProjectPath(scriptId)}/builds/${id.parse(buildId)}/test-context`, { input, capabilities }, { signal, timeout: 150_000 }))
+export async function testScriptContext(scriptId: string | number, buildId: number, input: Record<string, unknown>, capabilities: ScriptCapability[], signal?: AbortSignal, scalarResult?: z.infer<typeof scalarResultSchema>): Promise<ScriptContextResult> {
+  const request = scalarResult === undefined ? { input, capabilities } : { input, capabilities, scalarResult: scalarResultSchema.parse(scalarResult) }
+  return contextResult.parse(await apiClient.post(`${scriptProjectPath(scriptId)}/builds/${id.parse(buildId)}/test-context`, request, { signal, timeout: 150_000 }))
 }
 
 /**

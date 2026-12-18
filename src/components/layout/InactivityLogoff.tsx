@@ -20,6 +20,7 @@
 
 'use client'
 
+import { DIALOG_BOUNDS } from '@/components/ui/controls'
 import { useEffect, useRef, useState } from 'react'
 import * as AlertDialog from '@radix-ui/react-alert-dialog'
 import apiClient from '@/lib/api/client'
@@ -107,7 +108,7 @@ export function InactivityLogoff() {
         <AlertDialog.Overlay className="fixed inset-0 z-[300] bg-black/40" />
         <AlertDialog.Content
           data-qqq-id="inactivity-logoff-warning"
-          className="fixed left-1/2 top-1/2 z-[301] w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-lg border bg-background p-6 shadow-lg"
+          className={`${DIALOG_BOUNDS} fixed left-1/2 top-1/2 z-[301] -translate-x-1/2 -translate-y-1/2 rounded-lg border bg-background p-4 sm:p-6 shadow-lg`}
         >
           <AlertDialog.Title className="text-lg font-semibold">Are you still there?</AlertDialog.Title>
           <AlertDialog.Description className="mt-2 text-sm text-muted-foreground" aria-live="polite">

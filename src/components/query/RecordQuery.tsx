@@ -22,13 +22,15 @@
 
 'use client'
 
+import { useRestoreFocus } from '@/lib/hooks/use-restore-focus'
+import { DIALOG_BOUNDS } from '@/components/ui/controls'
 import { canSortField } from '@/lib/utils/secured-data'
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react'
-import Link from 'next/link'
+import { BackLink } from '@/components/layout/BackLink'
 import dynamic from 'next/dynamic'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 
-import { X, ArrowLeft, Loader2 } from 'lucide-react'
+import { X, Loader2 } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import * as AlertDialogPrimitive from '@radix-ui/react-alert-dialog'
@@ -128,6 +130,14 @@ export function RecordQuery({ tableName, tableMetaData: sourceTableMetaData, all
   const fromPath = searchParams.get('from')
   const fromLabel = searchParams.get('fromLabel')
   const safeFromPath = fromPath && isSafeRedirectPath(fromPath) ? fromPath : null
+  // A drill-down has two Back links. The record returns to this query, which
+  // keeps its own source and current filters. Direct table visits stay unchanged.
+  const recordLinkSearch = safeFromPath
+    ? '?' + new URLSearchParams({
+        from: pathname + listSearch(searchParams.toString()),
+        fromLabel: tableMetaData.label,
+      })
+    : ''
   const queryClient = useQueryClient()
   const quickSearchRef = useRef<HTMLInputElement>(null)
   const filterButtonRef = useRef<HTMLButtonElement>(null)
@@ -315,6 +325,7 @@ export function RecordQuery({ tableName, tableMetaData: sourceTableMetaData, all
   }, [viewModeKey])
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false)
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false)
+  const restoreClearFocus = useRestoreFocus(clearConfirmOpen)
   const [alertMessage, setAlertMessage] = useState<string | null>(null)
   const capabilities = useQuery({
     queryKey: [...queryKeys.dataAnalysis(tableName), 'capabilities'],
@@ -681,10 +692,7 @@ export function RecordQuery({ tableName, tableMetaData: sourceTableMetaData, all
     <FilterSettingsProvider value={filterSettings}>
     <div className="flex flex-col space-y-6" data-qqq-id={`record-query-${tableName}`} data-view-mode={viewModeReady ? viewMode : undefined}>
       {safeFromPath && (
-        <Link href={safeFromPath} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground" data-qqq-id="link-back-to-source">
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Back to {fromLabel || 'previous page'}
-        </Link>
+        <BackLink href={safeFromPath} label={fromLabel || 'previous page'} />
       )}
 
       <div className="flex flex-wrap items-center gap-2">
@@ -812,10 +820,10 @@ export function RecordQuery({ tableName, tableMetaData: sourceTableMetaData, all
       <AlertDialogPrimitive.Root open={clearConfirmOpen} onOpenChange={setClearConfirmOpen}>
         <AlertDialogPrimitive.Portal>
           <AlertDialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/40" />
-          <AlertDialogPrimitive.Content className="fixed left-1/2 top-1/2 z-50 w-[min(90vw,28rem)] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-card p-5 shadow-lg">
+          <AlertDialogPrimitive.Content onCloseAutoFocus={restoreClearFocus} className={`${DIALOG_BOUNDS} fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-card p-5 shadow-lg`}>
             <AlertDialogPrimitive.Title className="text-lg font-semibold">Clear all filters?</AlertDialogPrimitive.Title>
             <AlertDialogPrimitive.Description className="mt-2 text-sm text-muted-foreground">This removes all conditions and quick search. Your sort order stays in place.</AlertDialogPrimitive.Description>
-            <div className="mt-5 flex justify-end gap-3">
+            <div className="mt-5 flex flex-wrap justify-end gap-3">
               <AlertDialogPrimitive.Cancel className="min-h-11 rounded border border-input px-4 text-sm">Cancel</AlertDialogPrimitive.Cancel>
               <AlertDialogPrimitive.Action onClick={() => { setLocalSearchTerm(''); rq.filter.resetFilter() }}
                 className="min-h-11 rounded bg-destructive px-4 text-sm text-destructive-foreground">Clear filters</AlertDialogPrimitive.Action>
@@ -896,6 +904,7 @@ export function RecordQuery({ tableName, tableMetaData: sourceTableMetaData, all
         </div>
       ) : (
         <RecordQueryContent
+          recordLinkSearch={recordLinkSearch}
           allTables={allTables}
           tableName={tableName}
           tableMetaData={tableMetaData}

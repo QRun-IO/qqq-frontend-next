@@ -22,6 +22,7 @@ import { compareSemver, getUiApiVersion, parseSemver, type UiApiVersionInfo } fr
 /** Extension names published by the UI API contract. */
 export const UI_API_EXTENSION = {
   alerts: 'alerts',
+  dashboards: 'dashboards',
   releaseNotes: 'release-notes',
   assistant: 'assistant',
   sqlWorkbench: 'sql-workbench',

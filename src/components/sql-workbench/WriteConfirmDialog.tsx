@@ -22,6 +22,7 @@
 
 'use client'
 
+import { useRestoreFocus } from '@/lib/hooks/use-restore-focus'
 import React, { useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { AlertTriangle, Loader2 } from 'lucide-react'
@@ -72,6 +73,7 @@ export function WriteConfirmDialog({
   onCancel,
 }: WriteConfirmDialogProps) {
   const [typed, setTyped] = useState('')
+  const restoreFocus = useRestoreFocus(true)
   const [acknowledged, setAcknowledged] = useState(false)
   const guard = preview.rowGuardExceeded === true
   const canCommit = typed === backendName && (!guard || acknowledged) && !pending
@@ -82,6 +84,7 @@ export function WriteConfirmDialog({
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
         <Dialog.Content
+          onCloseAutoFocus={restoreFocus}
           className={cn(
             'fixed left-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col',
             'rounded-xl border border-border bg-background text-foreground shadow-lg focus:outline-none'

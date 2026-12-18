@@ -1,15 +1,16 @@
 # QQQ Frontend Next
 
-> **QBit integration branch (2026-11-04).** File delivery/preview, TypeScript editing and generic process controls use the QQQ UIUX APIs. See [current verification and dependency setup](docs/QBIT-RELEASE-STATUS.md) and [remaining release requirements](docs/QBIT-KNOWN-ISSUES.md). These changes are source/local snapshots, not part of the published RC.36 baseline described below.
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/QRun-IO/qqq-frontend-next/badge)](https://scorecard.dev/viewer/?uri=github.com/QRun-IO/qqq-frontend-next)
 
+QQQ renders application metadata from the versioned UI API as records, tables, processes and dashboards. Install the Next UI in an existing QQQ application as a static Maven artifact or run the web client locally against a development server.
 
-A metadata-driven admin UI for the QQQ low-code application framework, rewritten from React + Material UI to Next.js 16 + Tailwind CSS + shadcn/ui. The UI renders entirely from backend metadata — no table names, field lists, or navigation items are hardcoded in the frontend.
+## Install the published client
 
-**Published baseline: Next UI 1.0.0-RC.36**, which adds accessibility fixes: readable link text, 24px clear targets, h2 widget titles and skip-link focus to RC35. Confirm availability in the [RC36 GitHub release](https://github.com/QRun-IO/qqq-frontend-next/releases/tag/v1.0.0-RC.36) before installing; see the [RC36 notes](docs/releases/1.0.0-RC.36.md) for the preparation checkpoint and verification scope. [RC35](https://github.com/QRun-IO/qqq-frontend-next/releases/tag/v1.0.0-RC.35) was the previously verified public candidate at that checkpoint and remains immutable. Final 1.0 remains held for application soak and explicit owner approval.
+Use the [QRun-IO Gitea Maven registry](https://git.kof22.com/api/packages/QRun-IO/maven) and the version approved for your server. The example uses the published RC.46. Source changes on main can require a newer build. Verify a release tag and its checksums before updating a production application.
 
-**Current roadmap and known issues:** [Next UI 1.0 tracker](https://github.com/QRun-IO/qqq/issues/713). GitHub issues are the source of truth for status and remaining work; see [issue tracking](docs/ISSUE-TRACKING.md).
+For QBit integration work, check the [dependency and verification notes](docs/QBIT-RELEASE-STATUS.md) and [known limitations](docs/QBIT-KNOWN-ISSUES.md). Local changes to file delivery, TypeScript editing and process controls may require a newer UI API than the published baseline provides.
 
-## Use it in a QQQ application
+## Install Next UI in a QQQ application
 
 The dashboard is the default admin UI for QQQ 4.1+. Add the jar (managed by `qqq-bom-pom`) and `QApplicationJavalinServer` serves it at `/`, on the same port and origin as the API:
 
@@ -17,7 +18,7 @@ The dashboard is the default admin UI for QQQ 4.1+. Add the jar (managed by `qqq
 <dependency>
     <groupId>com.kingsrook.qqq</groupId>
     <artifactId>qqq-frontend-next</artifactId>
-    <version>1.0.0-RC.36</version>
+    <version>1.0.0-RC.46</version>
 </dependency>
 ```
 
@@ -35,8 +36,8 @@ How an existing QQQ backend application (for example one still on QQQ 0.x with t
 
 | Piece | Coordinates | Version |
 |---|---|---|
-| Next dashboard | `com.kingsrook.qqq:qqq-frontend-next` | `1.0.0-RC.13` (latest; [all versions](https://repo1.maven.org/maven2/com/kingsrook/qqq/qqq-frontend-next/)) |
-| QQQ BOM | `com.kingsrook.qqq:qqq-bom-pom` (import scope) | `4.1.0-RC.3` (manages `qqq-frontend-next` at `1.0.0-RC.11`, so pin `1.0.0-RC.13` explicitly) |
+| Next dashboard | `com.kingsrook.qqq:qqq-frontend-next` | `1.0.0-RC.46` ([registry](https://git.kof22.com/QRun-IO/-/packages)) |
+| QQQ BOM | `com.kingsrook.qqq:qqq-bom-pom` (import scope) | Check the managed Next UI version in your effective POM before overriding it. |
 | SQL Workbench QBit (optional) | `com.kingsrook.qbits:qbit-sql-workbench` | `1.0.0-RC.1` (built against QQQ `4.1.0-RC.2`) |
 | Container image (optional, separate Node server) | `ghcr.io/qrun-io/qqq-frontend-next` | `1.0.0-RC.13` |
 
@@ -59,6 +60,8 @@ How an existing QQQ backend application (for example one still on QQQ 0.x with t
 6. Optional: set `homeAppName`, add `FILE_PREVIEW` adornments, add the SQL Workbench QBit (table above). No database migrations are needed for the dashboard itself; the SQL Workbench QBit needs its five tables (DDL in its README).
 
 For a full per-feature checklist (backend upgrade, QBits, migrations, permissions) see the QQQ adoption checklist: https://github.com/QRun-IO/qqq/blob/develop/docs/migration/adoption-checklist.adoc
+
+The [shared signing workflow](https://git.kof22.com/KofTwentyTwo/ci-workflows/src/commit/a972275a1478d763ce8abd11584b366c85199bf9/docs/release-attest.md) signs the draft and verifies each download before the Gitea release goes public. The protected policy for com.kingsrook.qqq:qqq-frontend-next maps the static export JAR to qqq-frontend-next-{version}-web.cdx.json from the frozen pnpm lockfile. The POM, sources and Javadoc JARs use the separate Maven inventory. Confirm both inventories and the reviewed build.yaml digest before tagging.
 
 To upgrade between RCs, change only the `qqq-frontend-next` version and check the minimum QQQ version in the table above and in the [release notes](docs/releases/).
 
@@ -141,6 +144,12 @@ variable.
 - The container image fixes the backend origin at build time (`host.docker.internal:8000`); use the jar, or rebuild the image, for another origin.
 - WebKit and tablet acceptance runs show intermittent navigation diagnostics ([#985](https://github.com/QRun-IO/qqq/issues/985), [#904](https://github.com/QRun-IO/qqq/issues/904)).
 
+## Usage
+
+Start the QQQ host, open its root URL and sign in with a test account. Choose an application in the navigation menu, then open a table. Filter the list, open a record and inspect its **Actions** menu. The available tables, fields and processes depend on the account and the host metadata.
+
+For a host with a new QBit, compare the same record using a second account with fewer permissions. Check that both navigation and direct requests to the versioned UI API respect the host permissions. Use a disposable development instance for any changes.
+
 ## Run the local QQQ sample
 
 Use the [QQQ quickstart](https://github.com/QRun-IO/qqq/blob/main/qqq-sample-project/README.md#quickstart-with-next): it clones editable Java sample source, compiles it against published QQQ, and serves this dashboard from the sample on port 8000. It needs JDK 21+, Git, curl and unzip; no Node.js, Maven or Docker installation.
@@ -150,14 +159,14 @@ A container image (`ghcr.io/qrun-io/qqq-frontend-next`, built from `docker/quick
 ## Frontend development prerequisites
 
 - **Node.js** 20.19+ or 22.12+ (required by the Storybook developer tooling)
-- **pnpm** (install with `npm install -g pnpm` if not already present)
+- **pnpm** (install with `npm install -g pnpm@9.15.9` if not already present)
 
 ## Frontend development
 
 ```bash
 git clone https://github.com/QRun-IO/qqq-frontend-next.git
 cd qqq-frontend-next
-pnpm install
+pnpm install --frozen-lockfile
 pnpm dev
 ```
 
@@ -314,3 +323,15 @@ the hint: a `QSupplementalTableMetaData` subclass whose `getType()` is `nextUi`,
 `true` from `includeInFullFrontendMetaData()` and exposes `getDefaultSort()` as a list of
 `QFilterOrderBy` (and `getDefaultColumns()` for the hint above), attached to the table with
 `withSupplementalMetaData(...)`. The table metadata response publishes it as shown.
+
+## Install and run My Dashboards
+
+Use the repository's Node and pnpm versions and run `pnpm install --frozen-lockfile`. With a QQQ host serving the UI API on loopback, run `QQQ_BACKEND_URL=http://127.0.0.1:8924 pnpm dev` from a POSIX shell. Replace the URL with your development host as needed.
+
+For dashboards 1.1, click a linked row or press Enter on its first linked value to open the QQQ record. Back returns to the dashboard or matching records with its applied filters. **View rows** still opens the full result. Links require a readable key and, for reports and APIs, an explicit mapping in the host.
+
+When the host advertises the `dashboards` extension, open **My Dashboards** at `/my-dashboards`. Hosts that expose the `myDashboard` table get the ordinary record query as the library. Create a draft from **Actions**, add a widget, preview it, grant access and publish a reviewed revision. On a populated dashboard choose **Edit dashboard** before changing its widgets. The standard table process **Add to dashboard** starts a count widget from a host-authorized query. The page uses the app home widget grid and the shared QQQ widget renderer. A user's access to a dashboard does not change their access to its data. See the [local QBit example](https://git.kof22.com/QRun-IO/qbit-dashboards/src/branch/main/docs/OPERATIONS.md#run-the-local-example).
+
+In **Edit dashboard**, connect each widget to the shared filters it should follow. For example, map Region and Service on a shipment widget and just Region on a capacity widget. Choose **Apply filters** to update the dashboard. Open a number to see its matching records. Use the Back links to return with both selections intact. The dashboard URL preserves applied filters on reload. **Clear all** resets the selections.
+
+**Target tier** Product · [KofTwentyTwo standards 1.2.1](https://git.kof22.com/KofTwentyTwo/standards) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)

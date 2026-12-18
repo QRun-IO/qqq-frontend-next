@@ -924,7 +924,8 @@ function ExpressionEditor({ fieldType, fieldLabel, expression, onApply, dataId, 
         </button>
       </PopoverPrimitive.Trigger>
       <PopoverPrimitive.Portal>
-        <PopoverPrimitive.Content align="start" sideOffset={4} className="z-[200] w-80 rounded-lg border border-border bg-popover p-4 text-sm shadow-md"
+          <PopoverPrimitive.Content align="start" sideOffset={4} collisionPadding={8}
+            className="z-[200] max-h-[var(--radix-popover-content-available-height)] w-80 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-4 text-sm shadow-md"
           role="dialog" aria-label="Custom date filter condition" data-qqq-id="filter-expression-editor">
           <p className="mb-3 font-semibold text-foreground">Custom {isDateTime ? 'date-time' : 'date'} condition</p>
           <fieldset className="space-y-3">
@@ -938,7 +939,7 @@ function ExpressionEditor({ fieldType, fieldLabel, expression, onApply, dataId, 
                 <input type="radio" name={`${dataId}-kind`} checked={kind === 'NowWithOffset'} onChange={() => setKind('NowWithOffset')} />
                 Relative expression
               </label>
-              <div className="mt-1 flex items-center gap-1 pl-6">
+              <div className="mt-1 flex flex-wrap items-center gap-1 pl-6">
                 <input type="number" min={0} value={amount} onChange={(e) => { setAmount(Number(e.target.value)); setKind('NowWithOffset') }}
                   className={`${selectClass} w-16`} aria-label="Amount" />
                 <select value={offsetUnit} onChange={(e) => { setOffsetUnit(e.target.value as ExpressionTimeUnit); setKind('NowWithOffset') }} className={selectClass} aria-label="Offset unit">
@@ -955,7 +956,7 @@ function ExpressionEditor({ fieldType, fieldLabel, expression, onApply, dataId, 
                 <input type="radio" name={`${dataId}-kind`} checked={kind === 'ThisOrLastPeriod'} onChange={() => setKind('ThisOrLastPeriod')} />
                 {isDateTime ? 'Start of this or last...' : 'This or last...'}
               </label>
-              <div className="mt-1 flex items-center gap-1 pl-6">
+              <div className="mt-1 flex flex-wrap items-center gap-1 pl-6">
                 <select value={period} onChange={(e) => { setPeriod(e.target.value as 'THIS' | 'LAST'); setKind('ThisOrLastPeriod') }} className={selectClass} aria-label="This or last">
                   <option value="THIS">This</option>
                   <option value="LAST">Last</option>

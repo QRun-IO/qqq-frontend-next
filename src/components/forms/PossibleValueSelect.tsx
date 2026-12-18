@@ -23,7 +23,7 @@
 import React, { lazy, Suspense, useState, useRef, useEffect, useCallback } from 'react'
 import type { Control, FieldError, UseFormReturn } from 'react-hook-form'
 import { Controller, useFormState, useWatch } from 'react-hook-form'
-import { Check, ChevronDown, Loader2, X } from 'lucide-react'
+import { Check, ChevronDown, Loader2, LockKeyhole, X } from 'lucide-react'
 
 import type { QFieldMetaData, QPossibleValue, QPossibleValuePicker } from '@/types'
 import type { PossibleValueContext } from '@/lib/hooks/use-possible-values'
@@ -76,6 +76,8 @@ interface PossibleValueSelectProps {
   error?: FieldError
   /** When `true`, the combobox trigger is non-interactive and visually dimmed. */
   disabled?: boolean
+  /** A parent selected by the enclosing record, rather than an editable choice. */
+  lockedReference?: boolean
   /** When `true`, an asterisk indicator is shown and `aria-required` is set. */
   required?: boolean
   /** Placeholder text shown when no option is selected; defaults to `"-- Select {label} --"`. */
@@ -170,6 +172,7 @@ export function PossibleValueSelect({
   context,
   error,
   disabled: externallyDisabled = false,
+  lockedReference,
   required = false,
   placeholder,
   hideLabel = false,
@@ -410,6 +413,37 @@ export function PossibleValueSelect({
     )
   }
 
+  // Keep the same scoped label lookup and form registration as an editable reference.
+  if (lockedReference && externallyDisabled) {
+    return (
+      <div className="space-y-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+          <span className="inline-flex items-center gap-1.5 text-muted-foreground" id={`${id}-label`}>
+            <LockKeyhole className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            {label}<span className="sr-only"> (locked)</span>
+          </span>
+          <Controller name={name} control={control} render={({ field }) => (
+            <output id={id} aria-labelledby={`${id}-label`} data-qqq-id={dataQqqId} className="min-w-0 font-medium text-foreground [overflow-wrap:anywhere]">
+              {displayLabel(field.value) || '—'}
+            </output>
+          )} />
+          {labelExtra}
+        </div>
+        {error && <p id={`${id}-error`} className="text-xs text-destructive" role="alert">{error.message}</p>}
+      </div>
+    )
+  }
+
+  /**
+   * Resolve the same label for fixed and editable references.
+   * @param value - Current value from the form controller.
+   * @returns The selected label or the supplied display value, falling back to the id.
+   */
+  function displayLabel(value: unknown) {
+    const held = value == null ? '' : String(value)
+    return selectedOption && String(selectedOption.id) === held ? selectedOption.label : held ? (initialLabel ?? held) : ''
+  }
+
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center">
@@ -428,10 +462,19 @@ export function PossibleValueSelect({
         name={name}
         control={control}
         render={({ field }) => {
-          // Sync selected option when field value changes externally
-          const handleSelect = (option: QPossibleValue) => {
-            field.onChange(option.id)
+          // A parent change can validate a cleared field before the first submit.
+          // Revalidate its replacement even on forms that normally validate on submit.
+          const choose = (option: QPossibleValue) => {
+            if (contingent && error && formMethods) {
+              formMethods.setValue(name, option.id, { shouldDirty: true, shouldValidate: true })
+            } else {
+              field.onChange(option.id)
+            }
             setSelectedOption(option)
+          }
+
+          const handleSelect = (option: QPossibleValue) => {
+            choose(option)
             setIsOpen(false)
             setSearchTerm('')
             setActiveIndex(-1)
@@ -481,9 +524,7 @@ export function PossibleValueSelect({
           // The held value's label: the chosen option, else the record's display value
           // for an unchanged value, else the raw id as a last resort.
           const heldValue = field.value === null || field.value === undefined || field.value === '' ? '' : String(field.value)
-          const displayValue = selectedOption && String(selectedOption.id) === heldValue
-            ? selectedOption.label
-            : heldValue ? (initialLabel ?? heldValue) : ''
+          const displayValue = displayLabel(field.value)
 
           return (
             <>
@@ -651,8 +692,7 @@ export function PossibleValueSelect({
                   dataQqqId={dataQqqId}
                   onPicked={(id, label) => {
                     setIsOpen(false)
-                    field.onChange(id)
-                    setSelectedOption({ id, label })
+                    choose({ id, label })
                   }}
                 />
               )}
@@ -669,10 +709,7 @@ export function PossibleValueSelect({
                     selectedIds={heldValue ? [heldValue] : []}
                     onConfirm={(chosen) => {
                       setBrowsing(false)
-                      if (chosen[0]) {
-                        field.onChange(chosen[0].id)
-                        setSelectedOption(chosen[0])
-                      }
+                      if (chosen[0]) choose(chosen[0])
                     }}
                     onClose={() => setBrowsing(false)}
                   />

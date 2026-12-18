@@ -45,7 +45,8 @@ import { applyAdjustedDefinitions, fieldFormAdjusters, hasTableOnLoadAdjuster, t
 import { cn } from '@/lib/utils/cn'
 import { getErrorMessage, recordWriteMessages } from '@/lib/utils/error-utils'
 import { badInputMessage, mapServerErrors } from '@/lib/utils/field-validation'
-import { anyOffScreen, fieldElement, inPageOrder, revealField } from '@/lib/utils/form-focus'
+import { anyOffScreen, fieldElement, focusFirstEditable, inPageOrder, revealField } from '@/lib/utils/form-focus'
+import { DIALOG_ACTIONS } from '@/components/ui/controls'
 import { MATERIAL_BUTTON_VARIANTS, sanitizeQqqId } from '@/lib/utils/qqq-id'
 import { EDIT_SCREEN_HELP_ROLES, INSERT_SCREEN_HELP_ROLES } from '@/lib/utils/help-utils'
 import { isImplicitSubmitKey } from '@/lib/utils/form-layout'
@@ -395,6 +396,17 @@ function EntityFormBody(props: EntityFormProps & { prepared: PreparedForm }) {
     trigger,
   } = form
   const formElementRef = useRef<HTMLFormElement>(null)
+  // Metadata may arrive after the dialog opens. Move into the form once, without
+  // stealing focus on revalidation or after a save.
+  useEffect(() => {
+    const form = formElementRef.current
+    if (!isModal || !form) return
+    const dialog = form.closest('[role="dialog"]')
+    const active = document.activeElement
+    if (!dialog || (active && active !== document.body && active !== dialog &&
+      active !== dialog.querySelector('button[aria-label="Close"]'))) return
+    focusFirstEditable(form)
+  }, [isModal])
   // After a failed save the summary shows only when some invalid fields are out of sight.
   const [summaryOpen, setSummaryOpen] = useState(false)
   // Fields to move to once the form is unlocked again (its inputs are disabled while a save runs).
@@ -546,7 +558,7 @@ function EntityFormBody(props: EntityFormProps & { prepared: PreparedForm }) {
         })
       }
     }
-  }, [applyFieldAdjusterOutput, getValues, record])
+  }, [applyFieldAdjusterOutput, getValues, record, tableMetaData.name])
 
   // Field on-load adjusters run once, when the form mounts (for the fields it shows).
   const ranOnLoad = useRef(false)
@@ -948,32 +960,13 @@ function EntityFormBody(props: EntityFormProps & { prepared: PreparedForm }) {
     >
       {isSaving ? (
         <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-      ) : (
-        <Save className="h-4 w-4" aria-hidden="true" />
-      )}
+      ) : !isModal && <Save className="h-4 w-4" aria-hidden="true" />}
       {isSaving ? 'Saving...' : saveButtonLabel}
     </button>
   )
 
-  const formContent = (
-    <form
-      ref={formElementRef}
-      onFocusCapture={(event) => {
-        const element = event.target as HTMLElement
-        const input = element.closest('[name]') ?? element
-        const name = input.getAttribute('name') ?? input.closest('[data-presence-field]')?.getAttribute('data-presence-field')
-        setFocusedField(name && tableMetaData.fields[name] ? name : undefined)
-      }}
-      onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocusedField(undefined) }}
-      onSubmit={onFormSubmit}
-      onKeyDown={(event) => {
-        // Enter in a single-line input does not save the record (Material): only the Save button does
-        if (isImplicitSubmitKey(event.nativeEvent)) event.preventDefault()
-      }}
-      noValidate
-      className={cn('flex min-w-0 flex-col gap-6', className)}
-      data-qqq-id={`entity-form-${tableMetaData.name}`}
-    >
+  const formFields = (
+    <>
       {isEdit && record && (
         <LazyCollaborationEdit
           table={tableMetaData}
@@ -1073,6 +1066,7 @@ function EntityFormBody(props: EntityFormProps & { prepared: PreparedForm }) {
         possibleValueContext={pvContext}
         disabled={formLocked}
         disabledFieldNames={disabledNames}
+        modalFixedFields={isModal ? (disabledFieldNames ?? []).filter((name) => propDefaultValues?.[name] != null) : undefined}
         dirtyFields={dirtyFields as Record<string, boolean>}
         record={record}
         showReadOnlyFields={isEdit}
@@ -1087,15 +1081,39 @@ function EntityFormBody(props: EntityFormProps & { prepared: PreparedForm }) {
       </FormPresenceContext.Provider>
 
       {children && <fieldset disabled={disabled || isSaving} className="min-w-0">{children}</fieldset>}
+    </>
+  )
 
-      {/* Actions — sticky on mobile, static on desktop */}
+  const formContent = (
+    <form
+      ref={formElementRef}
+      onFocusCapture={(event) => {
+        const element = event.target as HTMLElement
+        const input = element.closest('[name]') ?? element
+        const name = input.getAttribute('name') ?? input.closest('[data-presence-field]')?.getAttribute('data-presence-field')
+        setFocusedField(name && tableMetaData.fields[name] ? name : undefined)
+      }}
+      onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocusedField(undefined) }}
+      onSubmit={onFormSubmit}
+      onKeyDown={(event) => {
+        // Enter in a single-line input does not save the record (Material): only the Save button does
+        if (isImplicitSubmitKey(event.nativeEvent)) event.preventDefault()
+      }}
+      noValidate
+      className={cn('flex min-w-0 flex-col', isModal ? 'min-h-0' : 'gap-6', className)}
+      data-qqq-id={`entity-form-${tableMetaData.name}`}
+    >
+      {isModal ? (
+        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6" data-qqq-id="modal-form-body">
+          {formFields}
+        </div>
+      ) : formFields}
+
+      {/* Modal actions stay outside the scroll area, flush with the dialog edges. */}
       <div
-        className={cn(
-          isModal ? 'modalBottomButtonBar' : 'stickyBottomButtonBar',
-          'sticky bottom-0 z-10 bg-background border-t border-border py-3 mt-4 -mx-6 px-6',
-          'flex items-center justify-end gap-3',
-          'md:static md:border-t md:mt-6 md:mx-0 md:px-0'
-        )}
+        className={isModal
+          ? `modalBottomButtonBar ${DIALOG_ACTIONS}`
+          : 'stickyBottomButtonBar flex items-center justify-end border-t border-border sticky bottom-0 z-10 gap-3 bg-background py-3 mt-4 -mx-6 px-6 md:static md:mt-6 md:mx-0 md:px-0'}
         data-qqq-id={`record-${formMode}-button-bar-${tableNameForId}`}
       >
         <button
@@ -1107,13 +1125,14 @@ function EntityFormBody(props: EntityFormProps & { prepared: PreparedForm }) {
           data-button-variant={MATERIAL_BUTTON_VARIANTS.cancel}
           className={cn(
             'inline-flex items-center gap-2 rounded-md border border-input px-4 py-2 text-sm font-medium',
-            'text-foreground bg-background hover:bg-accent',
+            'text-foreground hover:bg-accent',
+            isModal ? 'bg-card' : 'bg-background',
             'focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2',
             'disabled:cursor-not-allowed disabled:opacity-50',
             'transition-colors duration-150'
           )}
         >
-          <X className="h-4 w-4" aria-hidden="true" />
+          {!isModal && <X className="h-4 w-4" aria-hidden="true" />}
           Cancel
         </button>
         {formDisabledMessage
@@ -1126,8 +1145,8 @@ function EntityFormBody(props: EntityFormProps & { prepared: PreparedForm }) {
   return (
     <>
       {isModal ? (
-        <div data-qqq-id={`entity-form-modal-${tableMetaData.name}`}>
-          <div className="entityForm p-6" data-qqq-id={`record-${formMode}-${tableNameForId}`}>{formContent}</div>
+        <div className="flex min-h-0 flex-col" data-qqq-id={`entity-form-modal-${tableMetaData.name}`}>
+          <div className="entityForm flex min-h-0 flex-col" data-qqq-id={`record-${formMode}-${tableNameForId}`}>{formContent}</div>
         </div>
       ) : (
         <div className="entityForm mx-auto w-full max-w-4xl" data-qqq-id={`record-${formMode}-${tableNameForId}`}>

@@ -177,7 +177,7 @@ export const test = base.extend<{ persona: Persona; user: SampleUser; backend: B
     const rscFallback = /^Failed to fetch RSC payload for (https?:\/\/\S+?)\. Falling back to browser navigation\. TypeError: Load failed$/
     const nextRouteFetch = (target: string) => {
       const url = new URL(`http://${target.replace(/^https?:\/+/, '')}`)
-      return documentHosts.has(url.host) && (/\/__next\.|\/index\.txt$/.test(url.pathname) || url.searchParams.has('_rsc') || url.pathname.endsWith('/'))
+      return documentHosts.has(url.host) && (url.pathname.includes('/__next.') || url.pathname.endsWith('/index.txt') || url.searchParams.has('_rsc') || url.pathname.endsWith('/'))
     }
     const reports: { text: string; at: number; push: () => void }[] = []
     const report = (text: string, push: () => void) => {

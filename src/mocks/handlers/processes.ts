@@ -39,10 +39,7 @@ const activeSessions = new Map<string, ProcessSession>()
  * @returns A UUID string in `xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx` format.
  */
 function generateUUID(): string {
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0
-    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16)
-  })
+  return crypto.randomUUID()
 }
 
 // Process step flow definitions (processName → ordered step names)

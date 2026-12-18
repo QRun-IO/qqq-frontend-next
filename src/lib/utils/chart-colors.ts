@@ -17,6 +17,19 @@
 /** @file Default widget palette, shared with data-analysis charts. */
 export const DEFAULT_COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4']
 
+/** The shared Next UI popover surface for charts using the Recharts tooltip. */
+export const CHART_TOOLTIP_PROPS = {
+  contentStyle: {
+    backgroundColor: 'var(--color-popover)',
+    color: 'var(--color-popover-foreground)',
+    border: '1px solid var(--color-border)',
+    borderRadius: '0.5rem',
+    fontSize: '12px',
+  },
+  itemStyle: { color: 'var(--color-popover-foreground)' },
+  cursor: false,
+}
+
 /** A translucent diverging tint (indigo positive, red negative) over the theme background, so the
  * cell reads in light and dark mode with the theme's own text colour.
  * @param r - Pearson correlation or unavailable.

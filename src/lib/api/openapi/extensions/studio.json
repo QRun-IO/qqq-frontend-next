@@ -55,6 +55,12 @@
           "label": {
             "type": "string"
           },
+          "menu": {
+            "items": {
+              "$ref": "#/components/schemas/StudioMenuGroupV1"
+            },
+            "type": "array"
+          },
           "name": {
             "type": "string"
           },
@@ -147,9 +153,23 @@
         },
         "type": "object"
       },
+      "StudioConditionV1": {
+        "properties": {
+          "equalsValue": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "StudioFieldV1": {
         "properties": {
           "access": {
+            "type": "string"
+          },
+          "defaultValue": {
             "type": "string"
           },
           "label": {
@@ -166,6 +186,9 @@
           },
           "required": {
             "type": "boolean"
+          },
+          "requiredWhen": {
+            "$ref": "#/components/schemas/StudioConditionV1"
           },
           "scope": {
             "type": "string"
@@ -345,7 +368,11 @@
               "save",
               "plan",
               "publish",
-              "archive"
+              "archive",
+              "planRelease",
+              "savePublish",
+              "planRecords",
+              "createRecords"
             ],
             "type": "string"
           },
@@ -366,6 +393,12 @@
           },
           "revision": {
             "type": "integer"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/StudioBatchGroupV1"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -423,6 +456,12 @@
           "plan": {
             "$ref": "#/components/schemas/StudioPlanV1"
           },
+          "publishedTargets": {
+            "items": {
+              "$ref": "#/components/schemas/StudioTargetV1"
+            },
+            "type": "array"
+          },
           "readApi": {
             "type": "string"
           },
@@ -446,6 +485,9 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "batch": {
+            "$ref": "#/components/schemas/StudioBatchV1"
           }
         },
         "type": "object"
@@ -482,6 +524,9 @@
           },
           "value": {
             "type": "string"
+          },
+          "when": {
+            "$ref": "#/components/schemas/StudioConditionV1"
           }
         },
         "type": "object"
@@ -511,6 +556,83 @@
           },
           "name": {
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "StudioTargetV1": {
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "selectOneOn": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "StudioBatchGroupV1": {
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "link": {
+            "type": "string"
+          },
+          "parentGroup": {
+            "type": "integer"
+          },
+          "table": {
+            "type": "string"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "StudioBatchV1": {
+        "properties": {
+          "details": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "generation": {
+            "type": "integer"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "StudioMenuGroupV1": {
+        "properties": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "path": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -559,7 +681,7 @@
   "paths": {
     "/qqq/v1/qbit/studio/workspace": {
       "post": {
-        "description": "List available designs. Save with the last revision or zero for new apps. Plan the saved revision, then publish its digest with a unique request UUID. Retry with the same UUID. Archive with the current generation. Recover a prior revision by saving it as a new draft.",
+        "description": "List available designs. Save with the last revision or zero for new apps. Plan the saved revision, then publish its digest with a unique request UUID. Retry with the same UUID. Use planRelease then savePublish with the same definition, base revision, digest and request UUID for a single publication. Use planRecords then createRecords with the reviewed app, revision, generation and groups for linked rows. Archive with the current generation. Recover a prior revision by saving it as a new draft.",
         "operationId": "studioWorkspace",
         "requestBody": {
           "content": {

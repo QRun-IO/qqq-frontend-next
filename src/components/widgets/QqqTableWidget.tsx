@@ -40,6 +40,7 @@ import type { QHelpContent, QWidgetHelpContent, QWidgetMetaData } from '@/types'
 import type { QqqCompositeData, WidgetComponentProps } from './widget-types'
 import type { TableWidgetColumn } from './table-widget-utils'
 
+import { useRowClick } from '@/lib/hooks/use-row-click'
 import { useContainerWidth } from '@/lib/hooks/use-container-width'
 import { cn } from '@/lib/utils/cn'
 import { cssMaxWidth } from '@/lib/utils/responsive-grid'
@@ -70,6 +71,8 @@ export interface QqqTablePayload {
   noRowsFoundHTML?: string
   columns?: unknown
   rows?: unknown
+  /** Let the row activate the first linked cell. */
+  linkRows?: boolean
   rowsPerPage?: number
   hidePaginationDropdown?: boolean
   fixedStickyLastRow?: boolean
@@ -160,7 +163,10 @@ function CellContent({ column, row, widgetMetaData, qqqId }: { column: TableWidg
     return <QqqComposite widgetMetaData={widgetMetaData} data={value as QqqCompositeData} />
   }
   if (isPlainObject(value) || Array.isArray(value)) return null
-  return <>{typeof value === 'number' && value !== 0 ? value.toLocaleString() : String(value)}</>
+  const text = typeof value === 'number' && value !== 0 ? value.toLocaleString() : String(value)
+  const href = column.urlAccessor && row[column.urlAccessor]
+  if (typeof href === 'string' && href) return <WidgetLink href={href} qqqId={qqqId} className="text-link">{text}</WidgetLink>
+  return <>{text}</>
 }
 
 /**
@@ -201,6 +207,9 @@ function QqqTable({ widgetMetaData, table, suffix = '', ownChrome = false }: Tab
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
   const [exportMessage, setExportMessage] = useState<string | null>(null)
   const [measureRef, width] = useContainerWidth()
+  const { handleRowClick, handleRowMouseDown, handleRowDoubleClick } = useRowClick((link: HTMLAnchorElement) => {
+    if (link.isConnected) link.click()
+  })
   const maxWidth = cssMaxWidth(widgetMetaData.defaultValues?.tableMaxWidth, DEFAULT_TABLE_MAX_WIDTH)
   const rootStyle = maxWidth ? { maxWidth } : undefined
   if (!allColumns || !rows || allColumns.some((column) => !isPlainObject(column)) || rows.some((row) => !isPlainObject(row))) {
@@ -292,11 +301,20 @@ function QqqTable({ widgetMetaData, table, suffix = '', ownChrome = false }: Tab
     const subRows = Array.isArray(row.subRows) ? (row.subRows as unknown[]).filter(isPlainObject) as TableRow[] : []
     const isExpanded = expanded.has(key)
     const shaded = depth > 0 || isExpanded
+    const linkColumn = table.linkRows ? columns.findIndex(({ urlAccessor }) => urlAccessor && row[urlAccessor]) : -1
+    const linked = linkColumn >= 0
     const rowId = `${name}${suffix}-${key}`
     return (
       <React.Fragment key={key}>
         <tr
-          className={cn('border-b border-border/50', shaded && 'bg-muted/40')}
+          className={cn('border-b border-border/50', shaded && 'bg-muted/40', linked && 'cursor-pointer transition-colors hover:bg-muted/50')}
+          onMouseDown={linked ? handleRowMouseDown : undefined}
+          onDoubleClick={linked ? handleRowDoubleClick : undefined}
+          onClick={linked ? (event) => {
+            if (event.defaultPrevented || (event.target as Element).closest('a,button,input,select,textarea,[role="button"]')) return
+            const link = event.currentTarget.cells[linkColumn]?.querySelector('a')
+            if (link) handleRowClick(link, event)
+          } : undefined}
           data-qqq-id={`table-row-${rowId}`}
           data-depth={depth}
         >

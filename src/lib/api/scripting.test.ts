@@ -18,7 +18,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import apiClient from './client'
-import { compileScriptRevision, createScriptBinding, getScriptDraft, getScriptHooks, getScriptProject, saveScriptDraft, setScriptBindingEnabled, testScriptContext, testScriptHook } from './scripting'
+import { compileScriptRevision, createScriptBinding, getScriptBuild, getScriptDraft, getScriptHooks, getScriptProject, saveScriptDraft, setScriptBindingEnabled, testScriptContext, testScriptHook } from './scripting'
 
 vi.mock('./client', () => ({ default: { get: vi.fn(), post: vi.fn() } }))
 
@@ -31,6 +31,39 @@ describe('isolated scripting transport', () => {
     const signal = new AbortController().signal
     await expect(compileScriptRevision(7, 2, 'src/index.ts', [], signal)).resolves.toEqual(response)
     expect(apiClient.post).toHaveBeenCalledWith('/qbit/scripting/projects/7/builds', { revisionId: 2, entryPoint: 'src/index.ts', capabilities: [] }, { signal, timeout: 150_000 })
+  })
+
+  it('keeps verified build status on reload and rejects a response for a different build', async () => {
+    const base = { buildId: 3, success: true, diagnostics: [], artifactId: 4, artifactVersion: 1 }
+    const receipt = { ...base, revisionId: 2, capabilityFree: true, contextTestPassed: false }
+    vi.mocked(apiClient.get).mockResolvedValue(receipt)
+    await expect(getScriptBuild(7, 3)).resolves.toEqual(receipt)
+    expect(apiClient.get).toHaveBeenCalledWith('/qbit/scripting/projects/7/builds/3', { signal: undefined })
+    await expect(getScriptBuild(7, 5)).rejects.toThrow('Unexpected script build')
+    vi.mocked(apiClient.get).mockResolvedValue(base)
+    await expect(getScriptBuild(7, 3)).resolves.toEqual(base)
+  })
+
+  it('sends scalar assertions beside the synthetic input and preserves a failed audit without a result payload', async () => {
+    const input = { value: '  dock-101 ' }
+    const assertion = { field: 'value', expectedValue: 'DOCK-101' }
+    const receipt = { executionId: 17, status: 'OUTPUT_MISMATCH', message: 'Context test assertion failed: OUTPUT_MISMATCH' }
+    vi.mocked(apiClient.post).mockResolvedValue(receipt)
+    await expect(testScriptContext(7, 2, input, [], undefined, assertion)).resolves.toEqual({ ...receipt, contextJson: null })
+    expect(apiClient.post).toHaveBeenCalledWith('/qbit/scripting/projects/7/builds/2/test-context',
+      { input, capabilities: [], scalarResult: assertion }, { signal: undefined, timeout: 150_000 })
+  })
+
+  it('keeps empty expectations distinct from no check and refuses malformed assertions before transport', async () => {
+    const response = { executionId: 18, status: 'OK', message: null, contextJson: '{"value":""}' }
+    vi.mocked(apiClient.post).mockResolvedValue(response)
+    await testScriptContext(7, 2, {}, [])
+    expect(vi.mocked(apiClient.post).mock.calls[0][1]).toEqual({ input: {}, capabilities: [] })
+    await testScriptContext(7, 2, {}, [], undefined, { field: 'value', expectedValue: '' })
+    expect(vi.mocked(apiClient.post).mock.calls[1][1]).toEqual({ input: {}, capabilities: [], scalarResult: { field: 'value', expectedValue: '' } })
+    await expect(testScriptContext(7, 2, {}, [], undefined, { field: ' ' })).rejects.toThrow()
+    await expect(testScriptContext(7, 2, {}, [], undefined, { field: 'value', expectedValue: 'x'.repeat(4097) })).rejects.toThrow()
+    expect(apiClient.post).toHaveBeenCalledTimes(2)
   })
 
   it('refuses invalid identities and malformed source or execution results', async () => {

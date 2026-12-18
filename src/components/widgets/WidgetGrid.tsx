@@ -27,6 +27,9 @@
 'use client'
 
 import React from 'react'
+import type { QWidgetMetaData } from '@/types'
+import { WidgetHeadingLevelContext } from './widget-context'
+import { WIDGET_ANCHOR, widgetColumnClasses } from './widget-utils'
 import { cn } from '@/lib/utils/cn'
 
 /**
@@ -102,5 +105,29 @@ export function WidgetGrid({ items, columns = 3, className }: WidgetGridProps) {
         </div>
       ))}
     </div>
+  )
+}
+
+/**
+ * App homes and personal dashboards use the same twelve-column QQQ widget layout.
+ * @param props - Ordered metadata and the host's authorized content renderer.
+ * @returns Responsive widget cells below the page heading.
+ */
+export function AppWidgetGrid({ items, render }: {
+  items: QWidgetMetaData[]
+  render: (metadata: QWidgetMetaData, index: number) => React.ReactNode
+}) {
+  if (!items.length) return null
+  return (
+    <section aria-label="Dashboard widgets" className="@container grid grid-cols-12 gap-5" data-qqq-id="widget-grid">
+      {items.map((meta, index) => (
+        <div key={meta.name} id={meta.name} className={`${widgetColumnClasses(meta.gridColumns, meta.defaultValues, meta.type)} ${WIDGET_ANCHOR}`} data-qqq-id={`widget-grid-item-${meta.name}`}>
+          {/* Widget titles are h2: directly under the page's h1 */}
+          <WidgetHeadingLevelContext.Provider value={2}>
+            {render(meta, index)}
+          </WidgetHeadingLevelContext.Provider>
+        </div>
+      ))}
+    </section>
   )
 }

@@ -15,6 +15,7 @@
  */
 
 /** @file Live Studio through the production Next bundle, QQQ middleware and PostgreSQL. */
+import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '@playwright/test'
 
 const create = (page: Page) => page.locator('[data-qqq-id="button-create-new"]')
@@ -60,6 +61,12 @@ async function draft(page: Page, label: string, columns: Column[]) {
   await page.goto('/app/studio')
   await page.getByRole('button', { name: 'Actions', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Draft a private table' }).click()
+  await fillTable(page, label, columns)
+  await page.screenshot({ path: test.info().outputPath('01-create-table.png') })
+  await apply(page, label, true)
+}
+
+async function fillTable(page: Page, label: string, columns: Column[]) {
   await page.getByRole('textbox', { name: 'Table name', exact: false }).fill(label)
   const { click } = standardForms(page)
   for (const [position, column] of columns.entries()) {
@@ -77,8 +84,6 @@ async function draft(page: Page, label: string, columns: Column[]) {
       await page.getByRole('option', { name: column.index }).click()
     }
   }
-  await page.screenshot({ path: test.info().outputPath('01-create-table.png') })
-  await apply(page, label, true)
 }
 
 async function addColumn(page: Page, app: string, label: string, type: RegExp) {
@@ -190,12 +195,14 @@ test('the Assistant requires separate draft and publish approvals', async ({ pag
   const consent = page.locator('[data-qqq-id="assistant-pending-action-confirm"]').last()
   await expect(consent).toHaveText('Save draft')
   const card = page.locator('[data-qqq-id="assistant-pending-action"]').last()
-  await expect(card).toContainText('Copy Cases into Units. Multiply Units by 12.')
-  await expect(card).not.toContainText('value=null')
-  await expect(card.getByText(/Multiply Units by 12/)).toHaveCount(1)
+  await expect(consent).toBeEnabled()
+  await expect(card).not.toContainText('Multiply Units')
+  await expect(card.getByLabel('Proposed changes')).toHaveCount(0)
   await card.getByRole('button', { name: 'Review details' }).click()
   const inline = card.getByRole('region', { name: 'Proposal details' })
-  await expect(inline).toContainText('Multiply Units by 12')
+  await expect(inline).toContainText('Copy Cases into Units. Multiply Units by 12.')
+  await expect(inline).not.toContainText('value=null')
+  expect((await inline.innerText()).match(/Multiply Units by 12/g)).toHaveLength(1)
   await expect(inline).toContainText('Receiving checks')
   await expect(inline).toHaveCSS('white-space', 'pre-wrap')
   await expect(card.getByLabel('Proposed changes')).toHaveCount(0)
@@ -203,11 +210,67 @@ test('the Assistant requires separate draft and publish approvals', async ({ pag
   await page.screenshot({ path: test.info().outputPath('05-assistant-review.png') })
   await card.getByRole('button', { name: 'Hide details' }).click()
   await expect(inline).toHaveCount(0)
-  await expect(card.getByLabel('Proposed changes')).toContainText('Multiply Units by 12')
+  await expect(card).not.toContainText('Multiply Units')
+  await expect(card.getByLabel('Proposed changes')).toHaveCount(0)
 
   // Summary-only clients use this standard process to inspect the exact pending action.
   const reference = (await card.innerText()).match(/Review [a-f0-9]{8}/)?.[0]
   expect(reference).toBeTruthy()
+  // Use fresh browser contexts for the same owner, first after losing Studio
+  // access, then with permission restored. Neither context submits a decision.
+  for (const session of ['alice-revoked', 'alice']) {
+    const browser = page.context().browser()!
+    const url = new URL(page.url()).origin
+    const context = await browser.newContext({ baseURL: url, viewport: { width: 1420, height: 908 } })
+    try {
+      await context.addCookies([{ name: 'sessionId', value: session, url }])
+      const viewer = await context.newPage()
+      const decisions: string[] = []
+      viewer.on('request', request => {
+        if (request.method() === 'POST' && /\/assistant\/actions\/\d+\/(confirm|reject)$/.test(request.url())) {
+          decisions.push(request.method())
+        }
+      })
+      await viewer.goto('/app/studio')
+      await viewer.getByRole('button', { name: /Ask the assistant/ }).click()
+      await viewer.getByRole('button', { name: 'Conversation history', exact: true }).click()
+      await viewer.locator('[data-qqq-id="assistant-conversation"]').first().click()
+      const summary = viewer.locator('[data-qqq-id="assistant-pending-action"]').filter({ hasText: reference! })
+      await expect(summary).toBeVisible()
+      const approve = summary.getByRole('button', { name: 'Save draft' })
+      if (session === 'alice-revoked') await expect(approve).toBeDisabled()
+      else await expect(approve).toBeEnabled()
+      await expect(summary.getByRole('button', { name: 'Cancel' })).toBeEnabled()
+      await expect(summary).not.toContainText('Multiply Units')
+      await expect(summary.getByLabel('Proposed changes')).toHaveCount(0)
+      const opening = viewer.waitForResponse(response => response.request().method() === 'GET'
+        && /\/qqq\/v1\/assistant\/actions\/\d+$/.test(new URL(response.url()).pathname))
+      await summary.getByRole('button', { name: 'Review details' }).click()
+      const response = await opening
+      expect(response.status()).toBe(200)
+      expect(response.headers()['cache-control']).toContain('no-store')
+      const detail = await response.json()
+      expect(detail.status).toBe('PENDING')
+      expect(detail.summary).toContain(reference!)
+      if (session === 'alice-revoked') {
+        expect(detail.changes).toBeUndefined()
+        await expect(approve).toBeDisabled()
+        await expect(summary).toContainText('Details unavailable')
+        await expect(summary).not.toContainText('Multiply Units')
+      } else {
+        expect(detail.changes[0].value).toContain('Multiply Units by 12')
+        await expect(approve).toBeEnabled()
+        await expect(summary.getByRole('region', { name: 'Proposal details' })).toContainText('Multiply Units by 12')
+      }
+      await summary.screenshot({ path: test.info().outputPath(`reopened-${session}.png`) })
+      await summary.getByRole('button', { name: 'Hide details' }).click()
+      await expect(summary).not.toContainText('Multiply Units')
+      expect(decisions).toEqual([])
+    } finally {
+      await context.close()
+    }
+  }
+
   const review = await page.context().newPage()
   await review.goto('/app/studioReviewProposal')
   await review.getByRole('combobox', { name: 'Pending proposal' }).click()
@@ -371,4 +434,202 @@ test('link an existing appointment and make a check code unique per appointment'
 
   await page.goto('/app/studioIndexField')
   await expect(page.getByRole('main')).toContainText('link1', { timeout: 45_000 })
+})
+
+test('add a second table to the same app and link existing records', async ({ page }) => {
+  test.setTimeout(120_000)
+  await draft(page, 'Routes', [{ name: 'Route code', required: true, searchable: true }])
+  await page.goto('/app/studio')
+  const routes = designRow(page, 'Routes')
+  const key = (await routes.innerText()).match(/app[a-f0-9]{16}/)?.[0]
+  expect(key).toBeTruthy()
+  const { click, select } = standardForms(page)
+  await click('Actions')
+  await page.getByRole('menuitem', { name: 'Add a table to an app' }).click()
+  await select(/^App\b/, /^Routes · revision 1$/)
+  await fillTable(page, 'Depots', [
+    { name: 'Depot code', required: true, searchable: true, index: /^Unique across the table$/ },
+    { name: 'Opening date', type: /^Date$/ },
+  ])
+  await page.screenshot({ path: test.info().outputPath('17-add-table.png'), animations: 'disabled' })
+  await apply(page, 'Unique index · column1', true)
+  await page.goto('/app/studio')
+  await expect(routes).toContainText('Live')
+  await expect(designRow(page, 'Depots')).toHaveCount(0)
+  await page.goto('/app/studio_' + key + '_table1')
+  await create(page).click()
+  await page.getByRole('textbox', { name: 'Depot code' }).fill('DP-14')
+  await click('Save')
+  await expect(page.getByText('DP-14', { exact: true }).first()).toBeVisible()
+  await page.goto('/app/studioAddLink')
+  await select('Table receiving the new column', /^Routes · Routes$/)
+  await select('Link to records in', /^Depots · Routes$/)
+  await page.getByRole('textbox', { name: 'Link column name' }).fill('Home depot')
+  await apply(page, 'one-to-many', true)
+  await page.goto('/app/studio_' + key + '_records')
+  await create(page).click()
+  await page.getByRole('textbox', { name: 'Route code' }).fill('R-417')
+  await select(/Home depot/, /DP-14/)
+  await click('Save')
+  await expect(page.getByText('R-417', { exact: true }).first()).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('DP-14', { exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('main')).not.toContainText('Other Fields')
+  await expect(page.getByRole('main')).toContainText('R-417')
+  await page.screenshot({ path: test.info().outputPath('18-route-record.png'), animations: 'disabled' })
+})
+
+test('order index columns, review uniqueness and remove the index with QQQ forms', async ({ page }) => {
+  test.setTimeout(120_000)
+  await draft(page, 'Storage locations', [
+    { name: 'Lot', required: true },
+    { name: 'Depot', required: true },
+    { name: 'Bin', required: true },
+  ])
+  const { click, select } = standardForms(page)
+  await page.goto('/app/studio')
+  await click('Actions')
+  await page.getByRole('menuitem', { name: 'Add an index', exact: true }).click()
+  await select(/^Table\b/, /^Storage locations$/)
+  await select(/^Column\b/, /^Depot · Storage locations$/)
+  await select(/^Table\b/, /^Routes$/)
+  await expect(page.getByText(/Column was cleared because it doesn't match the selected Table/)).toBeVisible()
+  await expect(page.getByText('Depot · Storage locations', { exact: true })).toHaveCount(0)
+  await select(/^Table\b/, /^Storage locations$/)
+  await page.getByRole('checkbox', { name: /Require a unique combination/ }).check()
+  for (const [position, column] of ['Depot', 'Bin', 'Lot'].entries()) {
+    if (position > 0) await click('Add new')
+    const row = page.locator('[data-qqq-id="row-builder-row-studioIndexColumns-' + position + '"]')
+    await row.getByRole('combobox', { name: /Column/ }).click()
+    const choice = page.getByRole('option', { name: column + ' · Storage locations', exact: true })
+    await expect(choice).toBeVisible()
+    await expect(page.getByRole('option')).toHaveCount(3)
+    await choice.click()
+  }
+  await expect(page.getByText('Column is required', { exact: true })).toHaveCount(0)
+  await expect(page.locator('[data-qqq-id="widget-rowBuilder-studioIndexColumns"] [aria-invalid="true"]')).toHaveCount(0)
+  await page.screenshot({ path: test.info().outputPath('20-index-columns.png'), animations: 'disabled' })
+  await apply(page, 'Add unique index on Storage locations (Depot, Bin, Lot)', true)
+
+  await page.goto('/app/studioChangeIndex')
+  await select(/^Index\b/, /^Depot, Bin, Lot · unique · Storage locations$/)
+  await select(/^Change\b/, 'Allow duplicate values')
+  await page.screenshot({ path: test.info().outputPath('21-change-index.png'), animations: 'disabled' })
+  await apply(page, 'Remove uniqueness on Storage locations (Depot, Bin, Lot)', true)
+
+  await page.goto('/app/studioChangeIndex')
+  await select(/^Index\b/, /^Depot, Bin, Lot · non-unique · Storage locations$/)
+  await select(/^Change\b/, 'Remove this index')
+  await apply(page, 'Remove index on Storage locations (Depot, Bin, Lot)')
+})
+
+test('publish and withdraw one read API field using the standard column editor', async ({ page }) => {
+  test.setTimeout(120_000)
+  const { select } = standardForms(page)
+  await draft(page, 'Arrivals', [{ name: 'Tracking number' }, { name: 'Driver notes' }])
+  await page.goto('/app/studioEditColumn')
+  await select(/^Column\b/, /^Tracking number · Arrivals/)
+  await select('Include in read API (shipping v1)', /^Yes$/)
+  await page.screenshot({ path: test.info().outputPath('22-read-api.png'), animations: 'disabled' })
+  await apply(page, 'Read API · column1', true)
+
+  await page.goto('/app/studioEditColumn')
+  await select(/^Column\b/, /^Tracking number · Arrivals .*read API$/)
+  await select('Include in read API (shipping v1)', /^No$/)
+  await apply(page, 'Disable read API for Arrivals', true)
+})
+
+test('rename a table through the stock form without changing the record URL', async ({ page }) => {
+  test.setTimeout(150_000)
+  const { click, select } = standardForms(page)
+  await draft(page, 'Bay routing', [{ name: 'Route code', required: true }])
+  await page.goto('/app/studio')
+  const key = (await designRow(page, 'Bay routing').innerText()).match(/app[a-f0-9]{16}/)?.[0]
+  expect(key).toBeTruthy()
+  const table = '/app/studio_' + key + '_records'
+  await page.goto(table)
+  await create(page).click()
+  await page.getByRole('textbox', { name: 'Route code' }).fill('DOCK-77')
+  await click('Save')
+  await expect(page.getByText('DOCK-77', { exact: true }).first()).toBeVisible()
+  await page.goto(table + '/1')
+  await expect(page.getByText('DOCK-77', { exact: true }).first()).toBeVisible()
+  await page.goto('/app/studio')
+  await click('Actions')
+  await page.getByRole('menuitem', { name: 'Change a display name' }).click()
+  await select('App, table or process', /^Bay routing · Table/)
+  await page.getByRole('textbox', { name: 'New display name' }).fill('Inbound routes')
+  await page.screenshot({ path: test.info().outputPath('22-change-label.png'), animations: 'disabled' })
+  await click('Next')
+  await expect(page.locator('[data-qqq-id="process-view-value-overview"]')).toContainText('Rename Bay routing to Inbound routes')
+  await page.screenshot({ path: test.info().outputPath('23-label-review.png'), animations: 'disabled' })
+  await click('Next')
+  const approval = page.getByRole('checkbox', { name: /Publish this revision/ })
+  await expect(approval).not.toBeChecked()
+  await approval.check()
+  await click('Submit')
+  await expect(page.getByText('Revision 2 published.')).toBeVisible()
+  await page.goto(table)
+  await expect(page.getByText('Inbound routes', { exact: true }).first()).toBeVisible()
+  await expect(page.getByText('DOCK-77', { exact: true }).first()).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath('24-renamed-table.png'), animations: 'disabled' })
+  await page.goto(table + '/1')
+  await expect(page.getByText('DOCK-77', { exact: true }).first()).toBeVisible()
+})
+
+test('open the record created by an inspection process without submitting twice', async ({ page }) => {
+  const definition = {
+    name: 'dockcheck',
+    label: 'Inspection lab',
+    tables: [{
+      name: 'inspection',
+      label: 'Incoming checks',
+      fields: [
+        { name: 'reference', label: 'Reference', type: 'STRING', required: true },
+        { name: 'passed', label: 'Passed', type: 'BOOLEAN', defaultValue: 'false' },
+        { name: 'reason', label: 'Reason', type: 'STRING', requiredWhen: { field: 'passed', equalsValue: 'false' } },
+      ],
+    }],
+    processes: [{
+      name: 'inspect',
+      label: 'Check a seal',
+      table: 'inspection',
+      mode: 'INSERT',
+      steps: [{ op: 'INPUT', field: 'reference' }, { op: 'INPUT', field: 'reason' }],
+    }],
+  }
+  const workspace = async (data: object) => {
+    const response = await page.request.post('/qqq/v1/qbit/studio/workspace', { data })
+    expect(response.status()).toBe(200)
+    return response.json()
+  }
+  const preview = await workspace({ action: 'preview', definition, revision: 0 })
+  expect(preview.plan.shared).toBe(false)
+  const saved = await workspace({ action: 'save', definition, revision: 0 })
+  expect(saved.draft.revision).toBe(1)
+  const plan = await workspace({ action: 'plan', app: definition.name, revision: saved.draft.revision })
+  expect(plan.plan.changes).toEqual(preview.plan.changes)
+  expect(plan.plan.shared).toBe(false)
+  const result = await workspace({ action: 'publish', app: definition.name, digest: plan.plan.digest, request: randomUUID() })
+  expect(result.release.revision).toBe(1)
+
+  const submitted: string[] = []
+  page.on('request', request => {
+    const { pathname } = new URL(request.url())
+    if (request.method() === 'POST' && pathname.includes('/processes/studio_dockcheck_inspect/')) {
+      submitted.push(pathname.slice(pathname.lastIndexOf('/') + 1))
+    }
+  })
+  await page.goto('/app/studio_dockcheck_inspect')
+  await page.getByRole('textbox', { name: /Reference/ }).fill('IN-402')
+  await page.getByRole('textbox', { name: /Reason/ }).fill('Seal split on arrival')
+  await page.getByRole('button', { name: /^(Next|Submit)$/ }).click()
+  await expect(page.getByText('Saved one record.', { exact: true })).toBeVisible()
+  const link = page.getByRole('link', { name: 'Open record #1 in Incoming checks' })
+  await expect(link).toHaveAttribute('href', '/app/studio_dockcheck_inspection/1')
+  await link.click()
+  await expect(page).toHaveURL(/\/app\/studio_dockcheck_inspection\/1$/)
+  await expect(page.getByRole('main')).toContainText('IN-402')
+  await expect(page.getByRole('main')).toContainText('Seal split on arrival')
+  expect(submitted).toEqual(['init', 'details'])
 })
