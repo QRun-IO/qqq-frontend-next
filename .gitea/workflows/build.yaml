@@ -50,7 +50,7 @@ jobs:
     permissions:
       contents: write
       packages: read
-    uses: self:KofTwentyTwo/ci-workflows/.gitea/workflows/release-maven.yaml@a972275a1478d763ce8abd11584b366c85199bf9
+    uses: self:KofTwentyTwo/ci-workflows/.gitea/workflows/release-maven.yaml@e43a442ec6f84b9fbc6f6fd6b33122951d0314ad
     with:
       verified-draft: true
       publish-release: false
