@@ -59,6 +59,8 @@ How an existing QQQ backend application (for example one still on QQQ 0.x with t
 
 For a full per-feature checklist (backend upgrade, QBits, migrations, permissions) see the QQQ adoption checklist: https://github.com/QRun-IO/qqq/blob/develop/docs/migration/adoption-checklist.adoc
 
+The [shared signing workflow](https://git.kof22.com/KofTwentyTwo/ci-workflows/src/commit/a972275a1478d763ce8abd11584b366c85199bf9/docs/release-attest.md) signs the draft and verifies each download before the Gitea release goes public. The protected policy for com.kingsrook.qqq:qqq-frontend-next maps the static export JAR to qqq-frontend-next-{version}-web.cdx.json from the frozen pnpm lockfile. The POM, sources and Javadoc JARs use the separate Maven inventory. Confirm both inventories and the reviewed build.yaml digest before tagging.
+
 To upgrade between RCs, change only the `qqq-frontend-next` version and check the minimum QQQ version in the table above and in the [release notes](docs/releases/).
 
 ### Configuration

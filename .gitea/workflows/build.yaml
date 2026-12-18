@@ -49,15 +49,17 @@ jobs:
     needs: [pr, security, maven, fuzz]
     permissions:
       contents: write
-      packages: write
-    uses: self:KofTwentyTwo/ci-workflows/.gitea/workflows/release-maven.yaml@6d0b70f5102647adc6d12045aab49001985e37f4
-    secrets:
-      PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+      packages: read
+    uses: self:KofTwentyTwo/ci-workflows/.gitea/workflows/release-maven.yaml@a972275a1478d763ce8abd11584b366c85199bf9
     with:
-      publish-packages: true
+      verified-draft: true
+      publish-release: false
+      publish-packages: false
       publish-central: false
       require-output-timestamp: true
-      release-files: target/qqq-frontend-next-*.jar
+      release-files: |
+        target/qqq-frontend-next-*.jar
+        /tmp/qqq-frontend-next-*-web.cdx.json
       # The project ships a static TypeScript export and contains no Java sources.
       checkstyle: false
       prebuild: |
@@ -71,3 +73,30 @@ jobs:
         corepack enable
         pnpm install --frozen-lockfile
         pnpm build:export
+        # The main JAR contains the pnpm export. Its Maven dependency graph alone is empty.
+        tools=$(mktemp -d)
+        curl -fsSLo "$tools/trivy.tgz" https://github.com/aquasecurity/trivy/releases/download/v0.76.1/trivy_0.76.1_Linux-64bit.tar.gz
+        echo "c7cbe3137fb8a48a17574bede3dd6beb16742d1e9772929940fc90082c39d9c0  $tools/trivy.tgz" | sha256sum -c -
+        tar -xzf "$tools/trivy.tgz" -C "$tools" trivy
+        curl -fsSLo "$tools/cyclonedx" https://github.com/CycloneDX/cyclonedx-cli/releases/download/v0.33.1/cyclonedx-linux-x64
+        echo "bfc8b2538da86fe239bc53658bbb63c1c8c510a293c1e6891aa5bea5d3c58746  $tools/cyclonedx" | sha256sum -c -
+        chmod +x "$tools/cyclonedx"
+        mkdir "$tools/graph"
+        cp pnpm-lock.yaml package.json "$tools/graph/"
+        "$tools/trivy" fs --offline-scan --no-progress --format cyclonedx --output "$tools/graph.json" "$tools/graph"
+        sbom="/tmp/$PROJECT-$VERSION-web.cdx.json"
+        "$tools/cyclonedx" convert --input-file "$tools/graph.json" --input-format json --output-file "$sbom" --output-format json --output-version v1_6
+        "$tools/cyclonedx" validate --input-file "$sbom" --input-format json --input-version v1_6 --fail-on-errors
+        node -e 'if (!require(process.argv[1]).components.some(c => c.name === "next")) throw Error("Missing Next.js dependency")' "$sbom"
+
+  attest:
+    needs: release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && needs.release.result == 'success'
+    permissions:
+      actions: read
+      contents: write
+      packages: write
+    uses: self:KofTwentyTwo/ci-workflows/.gitea/workflows/release-attest.yaml@a972275a1478d763ce8abd11584b366c85199bf9
+    with:
+      manifest-sha256: ${{ needs.release.outputs.manifest-sha256 }}
+      publish: true
