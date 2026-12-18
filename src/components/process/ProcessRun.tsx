@@ -268,7 +268,8 @@ export function ProcessRun({
       data-embedded={isEmbedded || undefined}
     >
       <div className="mb-3 flex flex-wrap items-center gap-2"><h1 className="text-xl font-semibold">{processMetaData.label}</h1><HelpIcon label={processMetaData.label} helpContents={processMetaData.helpContents?.help} roles={PROCESS_SCREEN_HELP_ROLES} helpKey={`process:${processName};slot:help`} data-qqq-id={`process-help-${processName}`} /></div>
-      <div className={isEmbedded ? '' : 'overflow-hidden rounded-xl border border-border bg-card shadow-sm'}>
+      {/* The last input's choice menu can extend below a short step. */}
+      <div className={isEmbedded ? '' : 'flow-root rounded-xl border border-border bg-card shadow-sm'}>
         {jobError && <p role="alert" className="p-4 text-sm text-destructive" data-qqq-id="process-job-error">{jobError}</p>}
         {children}
       </div>

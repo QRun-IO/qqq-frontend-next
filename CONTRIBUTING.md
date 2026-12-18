@@ -1,5 +1,9 @@
 # Contributing
 
+## Sign and describe changes
+
+Follow [KofTwentyTwo standards](https://git.kof22.com/KofTwentyTwo/standards). Use Conventional Commits such as `fix(api): preserve the selected record`. Sign each commit and include the Developer Certificate of Origin (DCO) sign-off with `git commit -S -s`. Include the required model attribution when applicable. Document any impact on metadata, permissions, generated clients and compatibility with existing applications. Use [private security reporting](SECURITY.md) for sensitive findings.
+
 ## Branching: trunk-based on `main`
 
 `main` is the only long-lived branch. There is no `develop`, `release/*` or `hotfix/*` branch.

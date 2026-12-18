@@ -62,6 +62,7 @@ describe('ShareButton', () => {
     await within(dialog).findByRole('heading', { name: 'Current Shares (0)' })
     const share = within(dialog).getByRole('button', { name: 'Share' })
     expect(share).toBeDisabled()
+    expect(within(dialog).getByRole('combobox', { name: 'User or Group' })).toHaveFocus()
     await user.click(within(dialog).getByRole('combobox', { name: 'User or Group' }))
     await user.click(await within(dialog).findByRole('option', { name: 'Bob' }))
     await user.selectOptions(within(dialog).getByLabelText('Scope'), 'READ_WRITE')

@@ -149,11 +149,24 @@
             "nullable": true,
             "type": "integer"
           },
+          "capabilityFree": {
+            "description": "True only for a verified successful build declaring no data capabilities.",
+            "type": "boolean"
+          },
+          "contextTestPassed": {
+            "description": "A context test passed with no unresolved result check. Publication rechecks the current policy.",
+            "type": "boolean"
+          },
           "diagnostics": {
             "items": {
               "$ref": "#/components/schemas/ScriptingDiagnosticV1"
             },
             "type": "array"
+          },
+          "revisionId": {
+            "description": "Immutable source revision used by this build.",
+            "nullable": true,
+            "type": "integer"
           },
           "success": {
             "type": "boolean"
@@ -594,6 +607,27 @@
         },
         "type": "object"
       },
+      "ScriptingScalarResultV1": {
+        "additionalProperties": false,
+        "description": "Require exactly one scalar output field. If expectedValue is supplied, compare its text exactly before recording a passing test.",
+        "properties": {
+          "expectedValue": {
+            "description": "Optional expected text. Empty string is a value.",
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "field": {
+            "description": "Required nonblank output property name.",
+            "maxLength": 100,
+            "pattern": "\\S",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field"
+        ],
+        "type": "object"
+      },
       "ScriptingStatusV1": {
         "additionalProperties": false,
         "description": "Recent lifecycle status, no executable content.",
@@ -631,7 +665,7 @@
       },
       "ScriptingTestRequestV1": {
         "additionalProperties": false,
-        "description": "Test one built context script with bounded JSON and narrowed read grants.",
+        "description": "Test one built context script with required input and capabilities. Optional scalarResult checks the returned value.",
         "properties": {
           "capabilities": {
             "items": {
@@ -642,13 +676,20 @@
           "input": {
             "additionalProperties": true,
             "type": "object"
+          },
+          "scalarResult": {
+            "$ref": "#/components/schemas/ScriptingScalarResultV1"
           }
         },
+        "required": [
+          "input",
+          "capabilities"
+        ],
         "type": "object"
       },
       "ScriptingTestV1": {
         "additionalProperties": false,
-        "description": "Audited context test outcome; no hook shape is accepted.",
+        "description": "Audited context test outcome. INVALID_OUTPUT and OUTPUT_MISMATCH are failed tests and omit the result.",
         "properties": {
           "contextJson": {
             "nullable": true,
@@ -735,7 +776,7 @@
     },
     "description": "Isolated TypeScript source authoring, strict builds, tests and immutable publication",
     "title": "QQQ Middleware API extension: scripting",
-    "version": "1.0.0"
+    "version": "1.1.0"
   },
   "openapi": "3.0.3",
   "paths": {

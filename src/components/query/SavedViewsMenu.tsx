@@ -22,6 +22,7 @@
 
 'use client'
 
+import { DIALOG_BOUNDS } from '@/components/ui/controls'
 import React, { useRef, useState } from 'react'
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu'
 import Link from 'next/link'
@@ -74,6 +75,7 @@ type SavedViewsMenuProps = SavedViewsMenuCommonProps & ({
  */
 export function SavedViewsMenu({ builtInViews, onBuiltInView, savedViews, currentView, viewDiffs, onSelectView, onNewView, onStore, onDelete, reportHref, selectionOnly = false }: SavedViewsMenuProps) {
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const returnFocusRef = useRef<HTMLButtonElement | null>(null)
   const [open, setOpen] = useState(false)
   const [dialog, setDialog] = useState<DialogKind | null>(null)
   const [name, setName] = useState('')
@@ -85,7 +87,8 @@ export function SavedViewsMenu({ builtInViews, onBuiltInView, savedViews, curren
   const notOwnerText = 'You may not save changes to this view, because you are not its owner.'
   const modified = !selectionOnly && viewDiffs.length > 0
 
-  const openDialog = (kind: DialogKind) => {
+  const openDialog = (kind: DialogKind, opener?: HTMLButtonElement) => {
+    returnFocusRef.current = opener ?? triggerRef.current
     setOpen(false)
     setError(null)
     setName(kind === 'rename' && currentView ? currentView.label : '')
@@ -149,7 +152,7 @@ export function SavedViewsMenu({ builtInViews, onBuiltInView, savedViews, curren
             </span>
             {savedViews.canStore && (!currentView || isOwner) && (
               <button type="button" className="text-primary underline hover:text-primary/80 focus:outline-none focus:ring-1 focus:ring-ring"
-                onClick={() => openDialog(currentView ? 'update' : 'saveAs')} data-qqq-id="saved-view-save-changes">
+                onClick={(event) => openDialog(currentView ? 'update' : 'saveAs', event.currentTarget)} data-qqq-id="saved-view-save-changes">
                 {currentView ? 'Save...' : 'Save View As...'}
               </button>
             )}
@@ -235,7 +238,13 @@ export function SavedViewsMenu({ builtInViews, onBuiltInView, savedViews, curren
           <DialogPrimitive.Portal>
             <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50" />
             <DialogPrimitive.Content aria-describedby={undefined} data-qqq-id="dialog-saved-view"
-              className="fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-card p-6 shadow-lg focus:outline-none">
+              onCloseAutoFocus={(event) => {
+                event.preventDefault()
+                const target = returnFocusRef.current
+                if (target?.isConnected) target.focus()
+                else triggerRef.current?.focus()
+              }}
+              className={`${DIALOG_BOUNDS} fixed left-1/2 top-1/2 z-50 max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-card p-4 sm:p-6 shadow-lg focus:outline-none`}>
               <div className="mb-4 flex items-center justify-between">
                 <DialogPrimitive.Title className="text-lg font-semibold text-foreground">{title}</DialogPrimitive.Title>
                 <DialogPrimitive.Close className="rounded p-1 text-muted-foreground hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring" aria-label="Close">
@@ -260,7 +269,7 @@ export function SavedViewsMenu({ builtInViews, onBuiltInView, savedViews, curren
                   </p>
                 )}
                 {error && <p role="alert" className="mt-2 text-sm text-destructive" data-qqq-id="saved-view-error">{error}</p>}
-                <div className="mt-4 flex justify-end gap-2">
+                <div className="mt-4 flex flex-wrap justify-end gap-2">
                   <DialogPrimitive.Close className="rounded border border-input px-3 py-1.5 text-sm hover:bg-accent focus:outline-none focus:ring-2 focus:ring-ring">Cancel</DialogPrimitive.Close>
                   <button type="submit" disabled={submitting || (needsName && !name.trim())} data-qqq-id="saved-views-confirm-save"
                     className={`rounded px-3 py-1.5 text-sm font-medium focus:outline-none focus:ring-2 disabled:opacity-50 ${dialog === 'delete' ? 'bg-destructive text-destructive-foreground hover:bg-destructive/90 focus:ring-destructive' : 'bg-primary text-primary-foreground hover:bg-primary/90 focus:ring-ring'}`}>

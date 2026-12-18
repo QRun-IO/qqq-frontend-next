@@ -88,6 +88,8 @@ interface DynamicFormFieldProps {
   errors: FieldErrors<Record<string, unknown>>
   /** When `true`, the rendered input is disabled. */
   disabled?: boolean
+  /** Render a fixed relationship in a child dialog as context. */
+  lockedReference?: boolean
   /**
    * When `true`, the field has been modified from its default value.
    * A left-border accent (`border-l-2 border-primary`) is applied to the
@@ -206,6 +208,7 @@ export function DynamicFormField({
   control,
   errors,
   disabled = false,
+  lockedReference,
   isDirty = false,
   possibleValueContext,
   record,
@@ -284,6 +287,7 @@ export function DynamicFormField({
             context={pvContext}
             error={fieldError}
             disabled={isDisabled}
+            lockedReference={lockedReference}
             required={field.isRequired}
             data-qqq-id={dataQqqId}
           />

@@ -57,6 +57,79 @@ describe('Explicit fixed relationship submission', () => {
   })
 })
 
+describe('Adding a related record in a dialog', () => {
+  beforeEach(() => vi.restoreAllMocks())
+
+  function childForm({ help = false, locked = true, restricted = false } = {}) {
+    const table = structuredClone(qInstance.tables.company)
+    table.fields = {
+      id: table.fields.id,
+      name: { ...table.fields.name, label: 'Part number' },
+      order: {
+        ...table.fields.id, name: 'order', label: 'Work order', isEditable: true, isRequired: true,
+        possibleValueSourceName: 'workOrder', inlinePossibleValueSource: { enumValues: [{ id: 4, label: 'WO-7042' }] },
+        ...(restricted ? { accessTier: 'MASKED' as const } : {}),
+      },
+      qty: { ...table.fields.id, name: 'qty', label: 'Quantity', isEditable: true, isRequired: true },
+    }
+    table.sections = [
+      { name: 'identity', label: 'Identity', isHidden: false, fieldNames: ['id', 'name'],
+        helpContents: help ? [{ content: 'Choose the replacement part', roles: ['ALL_SCREENS'] }] : undefined },
+      { name: 'data', label: 'Details', isHidden: false, fieldNames: ['order', 'qty'] },
+    ]
+    return render(
+      <QueryClientProvider client={new QueryClient()}>
+        <div role="dialog" aria-label="Add parts used">
+          <button type="button">Close</button>
+          <EntityForm tableMetaData={table} isModal saveButtonLabel="Create" defaultValues={{ order: 4 }}
+            disabledFieldNames={locked ? ['order'] : []} fixedValues={locked ? { order: 4 } : undefined} />
+        </div>
+      </QueryClientProvider>
+    )
+  }
+
+  it('shows the fixed relationship as context, focuses the first entry and keeps actions outside the scroll region', async () => {
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ record: { tableName: 'company', values: { id: 7 } } })
+    childForm()
+    const part = screen.getByLabelText(/Part number/)
+    const parent = await screen.findByText('WO-7042')
+    expect(parent).toHaveAccessibleName('Work order (locked)')
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument()
+    expect(part).toHaveFocus()
+    const body = part.closest('[data-qqq-id="modal-form-body"]')
+    expect(body).toHaveClass('overflow-y-auto')
+    const create = screen.getByRole('button', { name: 'Create' })
+    expect(body).not.toContainElement(create)
+    expect(create.closest('.modalBottomButtonBar')?.parentElement).toBe(part.closest('form'))
+    fireEvent.change(part, { target: { value: 'BL-480' } })
+    fireEvent.change(screen.getByLabelText(/Quantity/), { target: { value: '2' } })
+    fireEvent.click(create)
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    const data = post.mock.calls[0][1] as FormData
+    expect([data.get('order'), data.get('name'), data.get('qty')]).toEqual(['4', 'BL-480', '2'])
+  })
+
+  it('preserves section help and the layout of a form that needs it', () => {
+    childForm({ help: true })
+    expect(screen.getByRole('heading', { name: 'Identity' })).toBeVisible()
+    expect(screen.getByLabelText(/Part number/).closest('.field-wrapper')).toHaveClass('col-span-12')
+    expect(screen.getByRole('heading', { name: 'Details' })).toBeVisible()
+  })
+
+  it('keeps an editable reference selectable and never treats a default as locked', () => {
+    childForm({ locked: false })
+    expect(screen.getByRole('combobox', { name: /Work order/ })).not.toHaveAttribute('aria-disabled')
+    expect(screen.queryByText(/locked/)).not.toBeInTheDocument()
+  })
+
+  it('does not resolve or print a restricted reference as context', () => {
+    childForm({ restricted: true })
+    expect(document.querySelector('[data-qqq-id="readonly-order"]')).toBeVisible()
+    expect(screen.queryByText('WO-7042')).not.toBeInTheDocument()
+  })
+})
+
 describe('Base copy starts a new record identity', () => {
   beforeEach(() => vi.restoreAllMocks())
 

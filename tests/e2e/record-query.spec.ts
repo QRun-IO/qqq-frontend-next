@@ -1,8 +1,29 @@
 // E2E: Record Query — list view, filtering, pagination
 
 import { test, expect } from '@playwright/test'
-import { setupApiMocks } from './api-mocks'
+import { METADATA, setupApiMocks } from './api-mocks'
 import { checkA11y } from './a11y-helpers'
+
+test('variant picker keeps the highlighted choice and actions on screen during keyboard navigation', async ({ page }) => {
+  await setupApiMocks(page)
+  const person = { ...METADATA.tables.person, usesVariants: true, variantTableLabel: 'Location' }
+  const variants = Array.from({ length: 30 }, (_, id) => ({ id, type: 'site', name: `Location ${id}` }))
+  await page.route(/\/qqq\/v1\/metaData(?:\?.*)?$/, (route) => route.fulfill({ json: { ...METADATA, tables: { person } } }))
+  await page.route('**/metaData/table/person**', (route) => route.fulfill({ json: person }))
+  await page.route('**/table/person/variants**', (route) => route.fulfill({ json: { variants } }))
+  await page.setViewportSize({ width: 360, height: 400 })
+  await page.goto('/app/person')
+  const dialog = page.getByRole('dialog', { name: 'Location' })
+  const filter = dialog.getByRole('searchbox')
+  await expect(dialog.getByRole('option')).toHaveCount(30)
+  await expect(filter).toBeFocused()
+  for (let i = 0; i < 15; i++) await filter.press('ArrowDown')
+  await expect(dialog.getByRole('option', { selected: true })).toBeInViewport({ ratio: 1 })
+  await expect(dialog.getByRole('button', { name: 'Select' })).toBeInViewport({ ratio: 1 })
+  await expect(filter).toBeInViewport({ ratio: 1 })
+  await filter.press('Escape')
+  await expect(dialog).toBeHidden()
+})
 
 async function waitForAppReady(page: import('@playwright/test').Page) {
   await page

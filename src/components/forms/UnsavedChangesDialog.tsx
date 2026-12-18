@@ -23,6 +23,7 @@
 // UnsavedChangesDialog — confirmation dialog shown when navigating away with unsaved form changes
 // Uses Radix AlertDialog primitives for accessible modal behavior
 
+import { DIALOG_ACTIONS } from '@/components/ui/controls'
 import React from 'react'
 import * as AlertDialogPrimitive from '@radix-ui/react-alert-dialog'
 import { AlertTriangle } from 'lucide-react'
@@ -77,7 +78,7 @@ export function UnsavedChangesDialog({ open, onStay, onLeave, returnFocusRef }: 
           aria-describedby="unsaved-changes-description"
           className={cn(
             'fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto',
-            'rounded-xl border border-border bg-background shadow-lg',
+            'rounded-xl border border-border bg-card shadow-lg',
             'focus:outline-none'
           )}
           onEscapeKeyDown={onStay}
@@ -94,8 +95,8 @@ export function UnsavedChangesDialog({ open, onStay, onLeave, returnFocusRef }: 
 
           <div className="p-6">
             <div className="flex items-center gap-3 mb-4">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-yellow-100">
-                <AlertTriangle className="h-5 w-5 text-yellow-600" aria-hidden="true" />
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-yellow-100 dark:bg-yellow-900/30">
+                <AlertTriangle className="h-5 w-5 text-yellow-600 dark:text-yellow-400" aria-hidden="true" />
               </div>
               <h2 className="text-lg font-semibold text-foreground">
                 Unsaved Changes
@@ -109,7 +110,7 @@ export function UnsavedChangesDialog({ open, onStay, onLeave, returnFocusRef }: 
             </p>
           </div>
 
-          <div className="flex items-center justify-end gap-3 rounded-b-xl bg-muted px-6 py-4">
+          <div className={`${DIALOG_ACTIONS} rounded-b-xl`}>
             {/* The AlertDialog Cancel part gets focus when the dialog opens (the safe choice) and
                 closes it through onOpenChange, which calls onStay. */}
             <AlertDialogPrimitive.Cancel asChild>
@@ -118,7 +119,7 @@ export function UnsavedChangesDialog({ open, onStay, onLeave, returnFocusRef }: 
                 data-qqq-id="unsaved-changes-stay"
                 className={cn(
                   'inline-flex items-center gap-2 rounded-md border border-input px-4 py-2 text-sm font-medium',
-                  'text-foreground bg-background hover:bg-accent',
+                  'text-foreground bg-card hover:bg-accent',
                   'focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2',
                   'transition-colors duration-150'
                 )}

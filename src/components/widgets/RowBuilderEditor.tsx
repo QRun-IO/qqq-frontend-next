@@ -23,6 +23,7 @@
  */
 'use client'
 
+import { DIALOG_ACTIONS } from '@/components/ui/controls'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { Check, Plus } from 'lucide-react'
@@ -441,7 +442,7 @@ export function RowBuilderEditor({
                 {modalRows && renderRows('modal', modalRows)}
               </div>
               <div aria-live="polite" className="sr-only">{modalOpen ? announcement : ''}</div>
-              <div className="flex items-center justify-end gap-2 rounded-b-lg border-t border-border bg-muted px-6 py-4">
+              <div className={`${DIALOG_ACTIONS} rounded-b-lg`}>
                 <button
                   type="button"
                   onClick={cancelModal}

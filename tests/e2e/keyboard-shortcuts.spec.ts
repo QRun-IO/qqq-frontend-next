@@ -31,6 +31,25 @@ test.describe('Keyboard shortcuts', () => {
 
   // ── '.' key — opens command palette ──────────────────────────────────────
 
+  for (const [key, id] of [['.', 'command-menu'], ['?', 'keyboard-shortcuts-dialog']]) {
+    test(`${id} keeps its controls reachable on a short screen`, async ({ page }) => {
+      await page.keyboard.press(key)
+      const dialog = page.locator(`[data-qqq-id="${id}"]`)
+      await expect(dialog).toBeVisible()
+      await page.setViewportSize({ width: 360, height: 320 })
+      await expect(dialog).toBeInViewport({ ratio: 1 })
+      const bounds = await dialog.boundingBox()
+      expect(bounds!.x).toBeGreaterThanOrEqual(12)
+      expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+      const close = dialog.getByRole('button', { name: /close/i }).first()
+      await expect(close).toBeInViewport({ ratio: 1 })
+      if (key === '?') await expect(dialog.getByRole('switch')).toBeInViewport({ ratio: 1 })
+      else await expect(dialog.getByRole('combobox')).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(dialog).toBeHidden()
+    })
+  }
+
   test("pressing '.' opens the command palette", async ({ page }) => {
     await page.keyboard.press('.')
     await expect(page.locator('[data-qqq-id="command-menu"]')).toBeVisible({ timeout: 5000 })

@@ -16,6 +16,7 @@
 
 /** @file URL-backed compare and relationship builders on the record query page. */
 'use client'
+import { useRestoreFocus } from '@/lib/hooks/use-restore-focus'
 import { useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { useQuery } from '@tanstack/react-query'
@@ -96,6 +97,7 @@ export default function RelationshipExplorer({
       }
   )
   const [editing, setEditing] = useState(false)
+  const restoreFocus = useRestoreFocus(editing)
   const [editedFilter, setEditedFilter] = useState(() => normalizeFilter(initial?.filterB ?? {}))
   const patch = (value: Partial<ExploreLayout>) => setDraft((d) => ({ ...d, ...value }))
   const numeric = fields.filter((f) => f?.kind === 'NUMERIC')
@@ -418,6 +420,7 @@ export default function RelationshipExplorer({
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-[170] bg-black/40" />
           <Dialog.Content
+            onCloseAutoFocus={restoreFocus}
             className="fixed left-1/2 top-1/2 z-[180] max-h-[90dvh] w-[calc(100%_-_2rem)] max-w-3xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded border border-border bg-background p-4 text-foreground"
             data-qqq-id="compare-filter-dialog"
           >

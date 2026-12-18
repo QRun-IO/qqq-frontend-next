@@ -26,6 +26,14 @@ const FOCUS =
   'focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background'
 const DISABLED = 'disabled:cursor-not-allowed disabled:opacity-50'
 
+/** Bound the whole centered dialog, including its title and actions, to the visible viewport. */
+export const DIALOG_BOUNDS =
+  'w-[calc(100%-2rem)] max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain [overflow-wrap:anywhere]'
+
+/** Full-width actions for a dialog with a separately padded body. */
+export const DIALOG_ACTIONS =
+  'flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border bg-card px-4 py-3 sm:px-6 sm:py-4'
+
 /** Secondary button: Cancel, Back and other secondary actions. */
 export const BUTTON_CLASS = cn(
   'inline-flex items-center justify-center gap-2 rounded-md border border-input bg-card px-3 py-1.5 text-sm font-medium text-foreground',

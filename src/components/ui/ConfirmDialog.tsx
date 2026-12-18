@@ -20,6 +20,8 @@
 import React from 'react'
 import * as AlertDialogPrimitive from '@radix-ui/react-alert-dialog'
 import { cn } from '@/lib/utils/cn'
+import { useRestoreFocus } from '@/lib/hooks/use-restore-focus'
+import { DIALOG_ACTIONS, DIALOG_BOUNDS } from '@/components/ui/controls'
 
 /**
  * A confirmation dialog: nothing runs until the confirm button is pressed.
@@ -63,6 +65,7 @@ export function ConfirmDialog({
   onConfirm: () => void
   onCancel: () => void
 }) {
+  const restoreFocus = useRestoreFocus(open)
   return (
     <AlertDialogPrimitive.Root
       open={open}
@@ -74,7 +77,8 @@ export function ConfirmDialog({
         <AlertDialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50" />
         <AlertDialogPrimitive.Content
           data-qqq-id={`${scope}-confirm-dialog`}
-          className="fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-background shadow-lg focus:outline-none"
+          onCloseAutoFocus={restoreFocus}
+          className={`${DIALOG_BOUNDS} fixed left-1/2 top-1/2 z-50 max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-card shadow-lg focus:outline-none`}
         >
           <div className="p-6">
             <AlertDialogPrimitive.Title className="text-lg font-semibold text-foreground">
@@ -85,7 +89,7 @@ export function ConfirmDialog({
             </AlertDialogPrimitive.Description>
             {body}
           </div>
-          <div className="flex items-center justify-end gap-3 rounded-b-xl bg-muted px-6 py-4">
+          <div className={`${DIALOG_ACTIONS} rounded-b-xl`}>
             <AlertDialogPrimitive.Cancel
               data-qqq-id={`button-${scope}-confirm-cancel`}
               className="inline-flex items-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground hover:bg-accent focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"

@@ -26,6 +26,7 @@
  */
 'use client'
 
+import { DIALOG_BOUNDS } from '@/components/ui/controls'
 import React, { useCallback, useEffect, useState } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { useForm, useWatch } from 'react-hook-form'
@@ -41,6 +42,7 @@ import { useQContext } from '@/lib/context/q-context'
 import { cn } from '@/lib/utils/cn'
 import { PossibleValueSelect } from '@/components/forms/PossibleValueSelect'
 import { useRestoreFocus } from '@/lib/hooks/use-restore-focus'
+import { focusDialogInput } from '@/lib/utils/form-focus'
 
 /** Scopes offered when sharing. */
 const SCOPES: Array<{ id: ShareScope; label: string }> = [
@@ -171,8 +173,9 @@ export function ShareDialog({ tableMetaData, record, sharing, onClose }: ShareDi
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/40" />
         <DialogPrimitive.Content
-          className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-card p-6 shadow-lg focus:outline-none"
+          className={`${DIALOG_BOUNDS} fixed left-1/2 top-1/2 z-50 max-w-xl -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-card p-4 sm:p-6 shadow-lg focus:outline-none`}
           data-qqq-id="dialog-share"
+          onOpenAutoFocus={focusDialogInput}
           onCloseAutoFocus={restoreFocus}
           onInteractOutside={(event) => event.preventDefault()}
         >
@@ -223,7 +226,7 @@ export function ShareDialog({ tableMetaData, record, sharing, onClose }: ShareDi
             <ul className="mt-2 max-h-56 divide-y divide-border overflow-auto rounded-lg border border-border" data-qqq-id="share-list">
               {shares?.length === 0 && <li className="p-3 text-sm text-muted-foreground">This record is not shared.</li>}
               {shares?.map((share) => (
-                <li key={share.shareId} className="flex items-center justify-between gap-3 p-3 text-sm" data-qqq-id={`share-${share.shareId}`}>
+                <li key={share.shareId} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm" data-qqq-id={`share-${share.shareId}`}>
                   <span className="font-medium text-foreground">{share.audienceLabel}</span>
                   <span className="flex items-center gap-2">
                     <label className="sr-only" htmlFor={`share-scope-${share.shareId}`}>Scope for {share.audienceLabel}</label>

@@ -115,6 +115,28 @@ function activeGroupPaths(routes: SidebarRoute[], pathname: string, into: Record
 }
 
 /**
+ * Reveal newly published destinations even when the open record belongs to a different app.
+ * Compare sibling keys so moving an existing table also opens its new parent branch.
+ * @param before - Previous sibling routes.
+ * @param after - Refreshed sibling routes.
+ * @param expanded - Groups to open without closing the user's other choices.
+ * @returns Whether this level or one of its descendants gained a destination.
+ */
+function revealNewRoutes(before: SidebarRoute[], after: SidebarRoute[], expanded: Record<string, boolean>): boolean {
+  const previous = new Map(before.map(route => [route.key, route]))
+  let changed = false
+  for (const route of after) {
+    const prior = previous.get(route.key)
+    if (!prior || prior.name !== route.name) changed = true
+    if (route.children?.length && revealNewRoutes(prior?.children ?? [], route.children, expanded)) {
+      expanded[route.path] = true
+      changed = true
+    }
+  }
+  return changed
+}
+
+/**
  * Props for the Sidebar component.
  */
 export interface SidebarProps {
@@ -214,9 +236,14 @@ export default function Sidebar({
   // the drawer's search field: open search once the drawer has closed and focus is back on the menu button
   const searchAfterClose = useRef(false)
 
-  // Expand every group that contains the current route
+  const previousRoutes = useRef(routes)
+  // Leave the initial menu alone except for the active path. On publication reveal only changed branches.
   useEffect(() => {
     const expanded = activeGroupPaths(routes, pathname)
+    if (previousRoutes.current.length && previousRoutes.current !== routes) {
+      revealNewRoutes(previousRoutes.current, routes, expanded)
+    }
+    previousRoutes.current = routes
     if (Object.keys(expanded).length > 0) {
       setOpenCollapses((prev) => ({ ...prev, ...expanded }))
     }

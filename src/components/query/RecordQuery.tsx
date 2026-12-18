@@ -22,6 +22,8 @@
 
 'use client'
 
+import { useRestoreFocus } from '@/lib/hooks/use-restore-focus'
+import { DIALOG_BOUNDS } from '@/components/ui/controls'
 import { canSortField } from '@/lib/utils/secured-data'
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import { BackLink } from '@/components/layout/BackLink'
@@ -323,6 +325,7 @@ export function RecordQuery({ tableName, tableMetaData: sourceTableMetaData, all
   }, [viewModeKey])
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false)
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false)
+  const restoreClearFocus = useRestoreFocus(clearConfirmOpen)
   const [alertMessage, setAlertMessage] = useState<string | null>(null)
   const capabilities = useQuery({
     queryKey: [...queryKeys.dataAnalysis(tableName), 'capabilities'],
@@ -817,10 +820,10 @@ export function RecordQuery({ tableName, tableMetaData: sourceTableMetaData, all
       <AlertDialogPrimitive.Root open={clearConfirmOpen} onOpenChange={setClearConfirmOpen}>
         <AlertDialogPrimitive.Portal>
           <AlertDialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/40" />
-          <AlertDialogPrimitive.Content className="fixed left-1/2 top-1/2 z-50 w-[min(90vw,28rem)] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-card p-5 shadow-lg">
+          <AlertDialogPrimitive.Content onCloseAutoFocus={restoreClearFocus} className={`${DIALOG_BOUNDS} fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-card p-5 shadow-lg`}>
             <AlertDialogPrimitive.Title className="text-lg font-semibold">Clear all filters?</AlertDialogPrimitive.Title>
             <AlertDialogPrimitive.Description className="mt-2 text-sm text-muted-foreground">This removes all conditions and quick search. Your sort order stays in place.</AlertDialogPrimitive.Description>
-            <div className="mt-5 flex justify-end gap-3">
+            <div className="mt-5 flex flex-wrap justify-end gap-3">
               <AlertDialogPrimitive.Cancel className="min-h-11 rounded border border-input px-4 text-sm">Cancel</AlertDialogPrimitive.Cancel>
               <AlertDialogPrimitive.Action onClick={() => { setLocalSearchTerm(''); rq.filter.resetFilter() }}
                 className="min-h-11 rounded bg-destructive px-4 text-sm text-destructive-foreground">Clear filters</AlertDialogPrimitive.Action>

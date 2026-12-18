@@ -151,6 +151,8 @@ export function ProcessRowBuilderEditor({ widgetMetaData, data, fields, host, on
                 idPrefix={`${widgetName}-${rowIndex}`}
                 register={form.register}
                 control={form.control}
+                formMethods={form}
+                fieldsByName={host.fieldsByName}
                 errors={form.formState.errors}
                 disabled={host.disabled}
                 possibleValueContext={{ type: 'standalone' }}

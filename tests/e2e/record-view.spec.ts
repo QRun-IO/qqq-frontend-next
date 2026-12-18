@@ -1,7 +1,7 @@
 // E2E: Record View, Record CRUD
 
 import { test, expect } from '@playwright/test'
-import { setupApiMocks } from './api-mocks'
+import { METADATA, setupApiMocks } from './api-mocks'
 import { checkA11y } from './a11y-helpers'
 
 async function waitForAppReady(page: import('@playwright/test').Page) {
@@ -35,6 +35,50 @@ test.describe('Record View (detail page)', () => {
   test('displays record view for person 1', async ({ page }) => {
     await expect(page.locator('[data-qqq-id="record-view-person"]')).toBeVisible()
     await checkA11y(page)
+  })
+
+  test('child dialog keeps its parent visible, focuses the first entry and pins its actions', async ({ page }) => {
+    const { person } = METADATA.tables
+    const child = {
+      ...person, name: 'part', label: 'Parts Used',
+      fields: {
+        id: person.fields.id,
+        part: { ...person.fields.firstName, name: 'part', label: 'Part number' },
+        owner: { ...person.fields.id, name: 'owner', label: 'Owner', isEditable: true, possibleValueSourceName: 'person' },
+        qty: { ...person.fields.id, name: 'qty', label: 'Quantity', isEditable: true, isRequired: true },
+      },
+      sections: [
+        { name: 'identity', label: 'Identity', fieldNames: ['id', 'part'] },
+        { name: 'data', label: 'Details', fieldNames: ['owner', 'qty'] },
+      ],
+    }
+    await page.route('**/metaData/table/part**', (route) => route.fulfill({ json: child }))
+    await page.route('**/table/part/possibleValues/owner**', (route) =>
+      route.fulfill({ json: { options: [{ id: 1, label: 'Alice Johnson' }] } }))
+    await page.evaluate(() => {
+      const owner = encodeURIComponent(JSON.stringify({ owner: 1 }))
+      location.hash = `/createChild=part/defaultValues=${owner}/disabledFields=${owner}`
+    })
+    const dialog = page.getByRole('dialog', { name: 'Add Parts Used' })
+    const first = dialog.getByLabel(/Part number/)
+    const qty = dialog.getByLabel(/Quantity/)
+    await expect(first).toBeFocused()
+    await expect(dialog.getByText('Alice Johnson')).toBeVisible()
+    await expect(dialog.getByRole('combobox')).toHaveCount(0)
+    expect((await first.boundingBox())!.y).toBe((await qty.boundingBox())!.y)
+    const bar = dialog.locator('.modalBottomButtonBar')
+    expect(await bar.evaluate((footer) => {
+      const modal = footer.closest('[role="dialog"]')!
+      return footer.clientWidth === modal.clientWidth &&
+        getComputedStyle(footer).backgroundColor === getComputedStyle(modal).backgroundColor
+    })).toBe(true)
+    await page.setViewportSize({ width: 360, height: 320 })
+    await qty.focus()
+    expect((await first.boundingBox())!.y).toBeLessThan((await qty.boundingBox())!.y)
+    await expect(qty).toBeInViewport({ ratio: 1 })
+    await expect(dialog.getByRole('button', { name: 'Create' })).toBeInViewport({ ratio: 1 })
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(dialog).toBeHidden()
   })
 
   test('record view has action buttons', async ({ page }) => {

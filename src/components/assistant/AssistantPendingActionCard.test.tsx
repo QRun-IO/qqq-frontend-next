@@ -18,7 +18,11 @@ import React from 'react'
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
+import { queryKeys } from '@/lib/query-client'
+import { usePublishedMetadata } from '@/lib/hooks/use-published-metadata'
+import { buildRouteMap } from '@/lib/hooks/use-routes'
+import type { QInstance } from '@/types'
 import { describe, expect, it } from 'vitest'
 import { axe } from 'jest-axe'
 
@@ -102,6 +106,138 @@ describe('AssistantPendingActionCard', () => {
     expect(screen.queryByText('Old title')).toBeNull()
     expect(screen.getByRole('button', { name: 'Save draft' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled()
+  })
+
+  it.each(['EXECUTED', 'RUNNING', 'lost response'])('refreshes metadata in place on a publication with %s', async (response) => {
+    let confirmed = false
+    let submits = 0
+    const card = { ...RENDER, actionKind: 'studio_save_publish', toolName: 'update_record' as const }
+    const receipt = { id: 7, toolName: card.actionKind, summary: card.summary }
+    server.use(
+      http.get('*/assistant/actions/7', () => HttpResponse.json({ ...receipt, status: confirmed ? 'EXECUTED' : 'PENDING',
+        changes: confirmed ? undefined : [{ field: 'Review', label: 'Review', value: 'Music' }] })),
+      http.post('*/assistant/actions/7/confirm', () => {
+        submits++
+        confirmed = true
+        return response === 'lost response' ? HttpResponse.error() : HttpResponse.json({ ...receipt, status: response })
+      })
+    )
+    const cache = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+    const leaf = { type: 'TABLE', name: 'artist', label: 'Artists' }
+    const folder = { type: 'APP', name: 'catalogue', label: 'Catalogue', children: [leaf] }
+    function Workspace() {
+      usePublishedMetadata(true)
+      const { data } = useQuery({
+        queryKey: queryKeys.metadataAll(),
+        queryFn: async () => ({ appTree: [{ type: 'APP', name: 'music', label: 'Music', children: [confirmed ? folder : leaf] }] } as QInstance),
+      })
+      const paths = buildRouteMap(data).ancestorAppMap['/app/artist']
+      return <><span>{paths?.map(p => p.label).join(' / ')}</span><input aria-label="Unsaved note" /><AssistantPendingActionCard render={card} /></>
+    }
+    render(<QueryClientProvider client={cache}><Workspace /></QueryClientProvider>)
+    const note = screen.getByLabelText('Unsaved note')
+    await userEvent.type(note, 'Keep my place')
+    expect(await screen.findByText('Music')).toBeVisible()
+    await userEvent.click(await screen.findByRole('button', { name: 'Save and publish' }))
+    expect(await screen.findByText('Music / Catalogue')).toBeVisible()
+    expect(note).toHaveValue('Keep my place')
+    expect(note).toBeInTheDocument()
+    expect(submits).toBe(1)
+  })
+
+  it.each(['PENDING', 'REJECTED'] as const)('refreshes PREPARING until %s without deciding', async (status) => {
+    let reads = 0
+    server.use(http.get('*/assistant/actions/7', () => HttpResponse.json({
+      id: 7, status: ++reads === 1 ? 'PREPARING' : status, toolName: RENDER.toolName, summary: RENDER.summary,
+    })))
+    render(<QueryClientProvider client={new QueryClient()}><AssistantPendingActionCard render={RENDER} /></QueryClientProvider>)
+    expect(screen.getByText('Preparing proposal…')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull()
+    if (status === 'PENDING') {
+      expect(await screen.findByRole('button', { name: 'Cancel' })).toBeEnabled()
+    } else {
+      expect(await screen.findByText('Cancelled, nothing changed')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull()
+    }
+    expect(reads).toBe(2)
+  })
+
+  it('keeps decisions unavailable on load failure and allows a manual status check', async () => {
+    server.use(http.get('*/assistant/actions/7', () => new HttpResponse(null, { status: 403 })))
+    render(<QueryClientProvider client={new QueryClient()}><AssistantPendingActionCard render={RENDER} /></QueryClientProvider>)
+    const retry = await screen.findByRole('button', { name: 'Check proposal status' })
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull()
+    const calls = serve()
+    await userEvent.click(retry)
+    expect(await screen.findByRole('button', { name: 'Cancel' })).toBeEnabled()
+    expect(calls).toEqual(['get'])
+  })
+
+  it.each([
+    ['studio_save_draft', 'Save draft'],
+    ['studio_publish', 'Publish'],
+  ])('requires a current review for %s, even when old conversation details exist', async (kind, verb) => {
+    const proposal = { ...RENDER, toolName: 'update_record' as const, actionKind: kind, summary: 'Review abc12345',
+      changes: [{ field: 'Grant', label: 'Grant', value: 'Old recipients' }] }
+    const current = { id: 7, status: 'PENDING', toolName: kind, summary: proposal.summary }
+    const details = [{ field: 'Review', label: 'Review', value: 'Current grants' }]
+    let reads = 0
+    let writes = 0
+    server.use(
+      http.get('*/assistant/actions/7', () => {
+        reads++
+        if (reads === 1) return HttpResponse.json(current)
+        if (reads === 2) return HttpResponse.json({ ...current, summary: 'Another proposal', changes: details })
+        return HttpResponse.json({ ...current, changes: reads === 3 ? details : [] })
+      }),
+      http.post('*/assistant/actions/7/confirm', () => { writes++; return HttpResponse.error() }),
+    )
+    render(<QueryClientProvider client={new QueryClient()}><AssistantPendingActionCard render={proposal} /></QueryClientProvider>)
+    const approve = await screen.findByRole('button', { name: verb })
+    const show = async () => userEvent.click(screen.getByRole('button', { name: 'Review details' }))
+    const hide = async () => userEvent.click(screen.getByRole('button', { name: 'Hide details' }))
+    expect(approve).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled()
+    expect(screen.queryByText('Old recipients')).toBeNull()
+    await show()
+    expect(await screen.findByText(/Details unavailable/)).toBeVisible()
+    expect(approve).toBeDisabled()
+    expect(screen.queryByText('Current grants')).toBeNull()
+    await hide()
+    await show()
+    expect(await screen.findByText('Current grants')).toBeVisible()
+    expect(approve).toBeEnabled()
+    await hide()
+    expect(screen.queryByText('Current grants')).toBeNull()
+    await show()
+    expect(await screen.findByText(/Details unavailable/)).toBeVisible()
+    expect(approve).toBeDisabled()
+    await userEvent.click(approve)
+    expect(writes).toBe(0)
+    expect(reads).toBe(4)
+  })
+
+  it('requests fresh Studio details on each opening and never replays a saved script', async () => {
+    const proposal = { ...RENDER, toolName: 'update_record' as const, actionKind: 'studio_script', summary: 'Save revision',
+      changes: [{ field: 'main.ts', label: 'main.ts', value: 'Old private script' }] }
+    const source = 'main.ts\n  const text = "<b>Source</b>"'
+    let calls = 0
+    server.use(http.get('*/assistant/actions/7', () => {
+      calls++
+      return HttpResponse.json({ id: 7, status: 'PENDING', toolName: proposal.actionKind, summary: proposal.summary,
+        changes: calls <= 2 ? [{ field: 'Review', label: 'Review', value: source }] : [] })
+    }))
+    render(<QueryClientProvider client={new QueryClient()}><AssistantPendingActionCard render={proposal} /></QueryClientProvider>)
+    await waitFor(() => expect(calls).toBe(1))
+    expect(screen.queryByText(/Old private script|const text/)).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Review details' }))
+    expect((await screen.findByRole('region', { name: 'Proposal details' })).textContent).toBe(source)
+    await userEvent.click(screen.getByRole('button', { name: 'Hide details' }))
+    expect(screen.queryByText(/const text/)).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Review details' }))
+    expect(await screen.findByText(/Details unavailable/)).toBeInTheDocument()
+    expect(screen.queryByText(/Old private script|const text/)).toBeNull()
+    expect(calls).toBe(3)
   })
 
   it('shows the proposed change and runs it only when confirmed', async () => {
@@ -470,12 +606,14 @@ function oneRecord(toolName: AssistantPendingActionRender['toolName'], overrides
  * @returns The container.
  */
 async function drawWith(card: AssistantPendingActionRender, states: { loaded?: AssistantPendingAction['status']; confirmed?: AssistantPendingAction['status']; href?: string } = {}) {
-  const action = { id: 7, toolName: card.toolName, tableName: card.tableName, summary: card.summary }
+  const studio = card.actionKind?.startsWith('studio_')
+  const action = { id: 7, toolName: studio ? card.actionKind : card.toolName, tableName: card.tableName, summary: card.summary }
   let loaded = false
   server.use(
     http.get('*/assistant/actions/7', () => {
       loaded = true
-      return HttpResponse.json({ ...action, status: states.loaded ?? 'PENDING' })
+      return HttpResponse.json({ ...action, status: states.loaded ?? 'PENDING',
+        changes: studio && !states.loaded ? [{ field: 'Review', label: 'Review', value: 'Current review' }] : undefined })
     }),
     http.post('*/assistant/actions/7/confirm', () => HttpResponse.json({ ...action, status: states.confirmed ?? 'EXECUTED', ...(states.href ? { href: states.href } : {}) })),
     http.post('*/assistant/actions/7/reject', () => HttpResponse.json({ ...action, status: 'REJECTED' }))
@@ -501,6 +639,12 @@ describe('AssistantPendingActionCard status texts', () => {
     ['a delete of one record', oneRecord('delete_record'), 'Delete', 'Deleting…', 'Deleted', 'Not deleted'],
     ['a bulk delete', setRender(27), 'Delete 27', 'Deleting…', 'Deleted', 'Delete failed'],
     ['a save of one record', oneRecord('update_record'), 'Save', 'Saving…', 'Saved', 'Not saved'],
+    ['a Studio draft', { ...oneRecord('update_record'), actionKind: 'studio_save_draft' }, 'Save draft', 'Saving draft…', 'Draft saved', 'Draft not saved'],
+    ['a complete Studio design', { ...oneRecord('update_record'), actionKind: 'studio_save_publish' }, 'Save and publish', 'Saving and publishing…', 'Saved and published', 'Not published'],
+    ['a Studio batch', { ...oneRecord('update_record'), actionKind: 'studio_create_records' }, 'Create all records', 'Creating records…', 'Records created', 'Records not created'],
+    ['an app archive', { ...oneRecord('update_record'), actionKind: 'studio_archive' }, 'Archive app', 'Archiving…', 'App archived', 'App not archived'],
+    ['a Studio release', { ...oneRecord('update_record'), actionKind: 'studio_publish' }, 'Publish', 'Publishing…', 'Published', 'Not published'],
+    ['an isolated script action', { ...oneRecord('update_record'), actionKind: 'studio_script' }, 'Confirm script action', 'Applying script action…', 'Script action completed', 'Script action failed'],
     ['a bulk edit', setRender(27, { processName: 'printer.bulkEdit' }), 'Save 27', 'Saving…', 'Saved', 'Save failed'],
     ['a create', oneRecord('create_record', { recordId: null }), 'Create', 'Creating…', 'Created', 'Not created'],
     ['a run of another process', setRender(27, { processName: 'reprintLabels' }), 'Run on 27', 'Running…', 'Run finished', 'Run failed'],

@@ -187,6 +187,7 @@ test.describe('FilterBuilder', () => {
     const confirmation = page.getByRole('alertdialog')
     await expect(confirmation).toBeVisible()
     await confirmation.getByRole('button', { name: 'Cancel' }).click()
+    await expect(clearBtn).toBeFocused()
     await expect(page.locator('[data-qqq-id="filter-row-0-0"]')).toBeVisible()
 
     await clearBtn.click()

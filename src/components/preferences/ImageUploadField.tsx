@@ -22,6 +22,7 @@
  */
 'use client'
 
+import { useRestoreFocus } from '@/lib/hooks/use-restore-focus'
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
@@ -252,6 +253,7 @@ function CropDialog({
   onConfirm: (blob: Blob) => void
 }) {
   const viewport = useRef<HTMLDivElement>(null)
+  const restoreFocus = useRestoreFocus(true)
   const [image, setImage] = useState<HTMLImageElement | null>(null)
   const [edge, setEdge] = useState(280)
   const [zoom, setZoom] = useState(1)
@@ -326,6 +328,7 @@ function CropDialog({
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[1100] bg-foreground/40" />
         <Dialog.Content
+          onCloseAutoFocus={restoreFocus}
           className="fixed left-1/2 top-1/2 z-[1110] flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto rounded-lg border border-border bg-card p-4 text-card-foreground shadow-xl"
           data-qqq-id="image-crop-dialog"
         >

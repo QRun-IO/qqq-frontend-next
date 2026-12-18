@@ -27,7 +27,7 @@
 
 'use client'
 
-import React, { useEffect, useId, useState } from 'react'
+import React, { useEffect, useId, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useQueryClient } from '@tanstack/react-query'
 import { Check, PencilLine, Plus, Trash2, X } from 'lucide-react'
@@ -35,10 +35,11 @@ import { Check, PencilLine, Plus, Trash2, X } from 'lucide-react'
 import type { AssistantPendingAction, AssistantPendingActionRecord, AssistantPendingActionRender } from '@/types/assistant'
 import { confirmAssistantAction, getAssistantAction, rejectAssistantAction } from '@/lib/api/assistant'
 import { internalAppHref } from '@/lib/utils/assistant-links'
+import { publishedMetadataChanged } from '@/lib/hooks/use-published-metadata'
 import { getErrorMessage } from '@/lib/utils/error-utils'
 
 /** What a card's write is, by the verb its confirm button shows. */
-type ActionVerb = 'create' | 'save' | 'delete' | 'run'
+type ActionVerb = 'create' | 'save' | 'delete' | 'run' | 'draft' | 'publish' | 'script' | 'release' | 'batch' | 'archive'
 
 /**
  * What a card says with each verb: on its confirm button, while the write runs, once it is done
@@ -50,6 +51,12 @@ type ActionVerb = 'create' | 'save' | 'delete' | 'run'
 const VERB_TEXT: Record<ActionVerb, { label: string; running: string; done: string; notDone: string; failed: string }> = {
   create: { label: 'Create', running: 'Creating…', done: 'Created', notDone: 'Not created', failed: 'Create failed' },
   save: { label: 'Save', running: 'Saving…', done: 'Saved', notDone: 'Not saved', failed: 'Save failed' },
+  draft: { label: 'Save draft', running: 'Saving draft…', done: 'Draft saved', notDone: 'Draft not saved', failed: 'Draft not saved' },
+  publish: { label: 'Publish', running: 'Publishing…', done: 'Published', notDone: 'Not published', failed: 'Not published' },
+  release: { label: 'Save and publish', running: 'Saving and publishing…', done: 'Saved and published', notDone: 'Not published', failed: 'Not published' },
+  batch: { label: 'Create all records', running: 'Creating records…', done: 'Records created', notDone: 'Records not created', failed: 'Records not created' },
+  archive: { label: 'Archive app', running: 'Archiving…', done: 'App archived', notDone: 'App not archived', failed: 'App not archived' },
+  script: { label: 'Confirm script action', running: 'Applying script action…', done: 'Script action completed', notDone: 'Script action failed', failed: 'Script action failed' },
   delete: { label: 'Delete', running: 'Deleting…', done: 'Deleted', notDone: 'Not deleted', failed: 'Delete failed' },
   run: { label: 'Run', running: 'Running…', done: 'Run finished', notDone: 'Not run', failed: 'Run failed' },
 }
@@ -65,6 +72,8 @@ const VERB_TEXT: Record<ActionVerb, { label: string; running: string; done: stri
 function statusText(status: AssistantPendingAction['status'], verb: ActionVerb, isSet: boolean): string {
   const text = VERB_TEXT[verb]
   switch (status) {
+    case 'PREPARING':
+      return 'Preparing proposal…'
     case 'RUNNING':
       return text.running
     case 'EXECUTED':
@@ -183,6 +192,63 @@ function RecordSet({ records, total, noun }: { records: AssistantPendingActionRe
 }
 
 /**
+ * Only the current action can provide a review. Cached renders may predate a
+ * change of revision or permissions.
+ *
+ * @param current - The response from the signed-in action endpoint.
+ * @param render - Identity and summary of the card in the conversation.
+ * @returns The verified plain-text review or an empty string.
+ */
+function reviewText(current: AssistantPendingAction, render: Pick<AssistantPendingActionRender, 'actionId' | 'actionKind' | 'summary'>): string {
+  if (current.id !== render.actionId || current.toolName !== render.actionKind ||
+    current.status !== 'PENDING' || current.summary !== render.summary) return ''
+  const value = current.changes?.find(item => item.field === 'Review')?.value
+  return typeof value === 'string' && value.trim() ? value : ''
+}
+
+/**
+ * Request a review each time the reader opens it. Closing the panel discards
+ * the result, including any script source that was authorized for this request.
+ *
+ * @param props - The proposal identified by the current message.
+ * @param props.render - The card whose details are being requested.
+ * @param props.onAvailability - Keep only the eligibility flag when the review closes.
+ * @returns A scrollable plain-text review, or a safe fallback.
+ */
+function ProposalDetails({ render, onAvailability }: { render: AssistantPendingActionRender; onAvailability: (available: boolean) => void }) {
+  const [detail, setDetail] = useState<string | null>(null)
+  const { actionId, actionKind, summary } = render
+  useEffect(() => {
+    let live = true
+    getAssistantAction(actionId)
+      .then((current) => {
+        if (!live) return
+        const value = reviewText(current, { actionId, actionKind, summary })
+        setDetail(value)
+        onAvailability(Boolean(value))
+      })
+      .catch(() => {
+        if (!live) return
+        setDetail('')
+        onAvailability(false)
+      })
+    return () => { live = false }
+  }, [actionId, actionKind, summary, onAvailability])
+
+  if (detail === null) return <p role="status">Loading details…</p>
+  if (!detail) return <p role="status">Details unavailable. Check your access or request a fresh proposal.</p>
+  return (
+    <pre
+      role="region"
+      aria-label="Proposal details"
+      tabIndex={0}
+      className="mt-2 max-h-72 overflow-y-auto whitespace-pre-wrap rounded border border-border bg-muted/40 p-2 [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-ring"
+      data-qqq-id="assistant-proposal-details"
+    >{detail}</pre>
+  )
+}
+
+/**
  * The confirmation card of one proposed write.
  *
  * @param props - Component properties.
@@ -190,29 +256,78 @@ function RecordSet({ records, total, noun }: { records: AssistantPendingActionRe
  * @returns The card.
  */
 export default function AssistantPendingActionCard({ render }: { render: AssistantPendingActionRender }) {
+  return <ActionCard key={render.actionId} render={render} />
+}
+
+/**
+ * An action id owns its own pending requests, decision and private review state.
+ *
+ * @param props - Component properties.
+ * @param props.render - The proposed action from the Assistant turn.
+ * @returns The status and available controls for this action.
+ */
+function ActionCard({ render }: { render: AssistantPendingActionRender }) {
   const [action, setAction] = useState<AssistantPendingAction | null>(null)
   const dashboard = render.actionKind === 'save_dashboard'
+  const [refresh, setRefresh] = useState(0)
+  const [retry, setRetry] = useState(false)
+  const [reviewId, setReviewId] = useState<number | null>(null)
+  const [canReview, setCanReview] = useState(false)
+  const { actionId, actionKind, summary } = render
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const queryClient = useQueryClient()
+  const publishes = ['studio_publish', 'studio_save_publish', 'studio_archive'].includes(render.actionKind ?? '')
+  const waitingForPublication = useRef(false)
 
   useEffect(() => {
     let live = true
-    getAssistantAction(render.actionId)
-      .then((loaded) => {
-        if (live) setAction(loaded)
-      })
-      .catch((e: unknown) => {
-        if (live) setError(getErrorMessage(e, 'Could not load this action.'))
-      })
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let delay = 300
+    const deadline = Date.now() + 120_000
+    // A streamed card can arrive before the Assistant finishes redacting and storing the turn.
+    // Refresh status only. Decisions always require a fresh, explicit user action.
+    /** Keep only pending Dashboard changes. Studio review details live in the open panel. */
+    async function load() {
+      try {
+        const loaded = await getAssistantAction(actionId)
+        if (!live) return
+        if (publishes && waitingForPublication.current && loaded.status === 'EXECUTED') {
+          waitingForPublication.current = false
+          await publishedMetadataChanged(queryClient)
+          if (!live) return
+        }
+        if (loaded.id !== actionId) {
+          setRetry(true)
+          return
+        }
+        setCanReview(Boolean(reviewText(loaded, { actionId, actionKind, summary })))
+        setAction(dashboard && loaded.status === 'PENDING' ? loaded : { ...loaded, changes: undefined })
+        if (loaded.status === 'PREPARING' || (publishes && loaded.status === 'RUNNING')) {
+          waitingForPublication.current = true
+          if (Date.now() >= deadline) {
+            setRetry(true)
+            return
+          }
+          timer = setTimeout(load, delay)
+          delay = Math.min(delay * 2, 3000)
+        }
+      } catch (e) {
+        if (!live) return
+        setError(getErrorMessage(e, 'Could not load this action.'))
+        setRetry(true)
+      }
+    }
+    void load()
     return () => {
       live = false
+      clearTimeout(timer)
     }
-  }, [render.actionId])
+  }, [actionId, actionKind, summary, refresh, publishes, dashboard, queryClient])
 
   const current = action?.id === render.actionId ? action : null
-  const status = current?.status ?? 'PENDING'
-  const pending = status === 'PENDING'
+  const status = current?.status ?? 'PREPARING'
+  const pending = status === 'PENDING' || (dashboard && !current)
   // a card for a set: the server sent how many records it acts on, or the records themselves
   const records = render.records ?? []
   const total = render.recordCount ?? records.length
@@ -223,7 +338,15 @@ export default function AssistantPendingActionCard({ render }: { render: Assista
   const Icon = deletes ? Trash2 : render.toolName === 'create_record' ? Plus : PencilLine
   const runsOther = isSet && render.actionKind === 'process_run' && !deletes && !(render.processName ?? '').endsWith(BULK_EDIT_SUFFIX)
   // one verb for the button and for every status text, so a delete never reads as a save
-  const verb: ActionVerb = deletes ? 'delete' : runsOther ? 'run' : render.toolName === 'create_record' ? 'create' : 'save'
+  let verb: ActionVerb = deletes ? 'delete' : runsOther ? 'run' : render.toolName === 'create_record' ? 'create' : 'save'
+  if (!isSet && render.toolName === 'update_record') {
+    if (render.actionKind === 'studio_save_draft') verb = 'draft'
+    else if (render.actionKind === 'studio_publish') verb = 'publish'
+    else if (render.actionKind === 'studio_script') verb = 'script'
+    else if (render.actionKind === 'studio_save_publish') verb = 'release'
+    else if (render.actionKind === 'studio_create_records') verb = 'batch'
+    else if (render.actionKind === 'studio_archive') verb = 'archive'
+  }
   const verbText = VERB_TEXT[verb]
   // the number being confirmed is on the control itself
   const confirmText = dashboard ? 'Save draft' : !isSet ? verbText.label : verb === 'run' ? `Run on ${total}` : `${verbText.label} ${total}`
@@ -235,13 +358,14 @@ export default function AssistantPendingActionCard({ render }: { render: Assista
     Array.isArray(current.changes) && current.changes[0]?.field === 'name' &&
     current.changes.every(line => typeof line?.label === 'string' && line.label && typeof line.value === 'string' && line.value.trim())
     ? current.changes : []
-  const unavailable = dashboard && pending && !draftChanges.length
-  const reviewMessage = unavailable && action ? 'Details unavailable. Check your access or request a fresh proposal.' : null
+  const reviewable = ['draft', 'publish', 'script', 'release', 'batch', 'archive'].includes(verb)
+  const reviewing = reviewId === render.actionId
+  const unavailable = pending && ((dashboard && !draftChanges.length) || (reviewable && !canReview))
+  const reviewMessage = unavailable && action && !reviewing ? 'Details unavailable. Check your access or request a fresh proposal.' : null
   const message = status !== 'EXECUTED' ? error || current?.message || reviewMessage : null
-  // the strip of the buttons is drawn only while it holds something: the buttons, or the result link
   const hasFooter = pending || Boolean(resultLink)
-  // and the heading draws its rule only above something
-  const changes = dashboard ? draftChanges : render.changes
+  // A stored preview can outlive its authorization, even on older servers.
+  const changes = dashboard ? draftChanges : reviewable ? [] : render.changes
   const hasBody = changes.length > 0 || isSet || Boolean(message) || hasFooter
   const tone = status === 'EXECUTED' ? 'text-emerald-700 dark:text-emerald-400' : status === 'FAILED' ? 'text-destructive' : 'text-muted-foreground'
 
@@ -252,17 +376,24 @@ export default function AssistantPendingActionCard({ render }: { render: Assista
    */
   async function decide(confirm: boolean) {
     if (confirm && unavailable) return
+    setReviewId(null)
     setBusy(true)
     setError(null)
     try {
       const decided = confirm ? await confirmAssistantAction(render.actionId) : await rejectAssistantAction(render.actionId)
-      setAction(decided)
-      // the record screens on the page show the saved values without a reload
-      if (decided.status === 'EXECUTED') await queryClient.invalidateQueries()
+      if (publishes && decided.status === 'EXECUTED') await publishedMetadataChanged(queryClient)
+      setAction({ ...decided, changes: undefined })
+      if (publishes && decided.status === 'RUNNING') {
+        waitingForPublication.current = true
+        setRefresh(n => n + 1)
+      }
+      if (!publishes && decided.status === 'EXECUTED') await queryClient.invalidateQueries()
     } catch (e) {
       setError(getErrorMessage(e, confirm ? 'The action could not be completed.' : 'The action could not be cancelled.'))
-      if (dashboard) setAction(null)
-      getAssistantAction(render.actionId).then(setAction).catch(() => undefined)
+      // The server may have accepted the decision. Reload state before offering a retry.
+      setAction(null)
+      waitingForPublication.current = publishes
+      setRefresh(n => n + 1)
     } finally {
       setBusy(false)
     }
@@ -276,23 +407,58 @@ export default function AssistantPendingActionCard({ render }: { render: Assista
           <p className="text-sm font-medium text-foreground break-words">{render.summary}</p>
           <p className={`text-xs ${tone}`} aria-live="polite" data-qqq-id="assistant-pending-action-status">
             {statusText(status, verb, isSet)}
-            {action?.resultSummary && status !== 'PENDING' ? ` · ${action.resultSummary}` : ''}
+            {current?.resultSummary && status !== 'PENDING' ? ` · ${current.resultSummary}` : ''}
           </p>
         </div>
       </div>
       {changes.length > 0 && (
-        <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-3 gap-y-1 px-3 py-2 text-xs">
-          {changes.map((change) => (
-            <React.Fragment key={change.field}>
-              <dt className="truncate text-muted-foreground">{change.label}</dt>
-              <dd className="break-words text-foreground">{change.value ?? <span className="text-muted-foreground">(empty)</span>}</dd>
+        <dl
+          {...(reviewable ? { tabIndex: 0, 'aria-label': 'Proposed changes' } : {})}
+          className={`grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-3 gap-y-1 px-3 py-2 text-xs${reviewable ? ' max-h-72 overflow-y-auto [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-ring' : ''}`}
+        >
+          {changes.map((change, index) => (
+            <React.Fragment key={`${index}-${change.field}`}>
+              <dt className={reviewable ? 'max-w-24 text-muted-foreground' : 'truncate text-muted-foreground'}>{change.label}</dt>
+              <dd className="break-words text-foreground">
+                {change.value ?? <span className="text-muted-foreground">(empty)</span>}
+              </dd>
             </React.Fragment>
           ))}
         </dl>
       )}
+      {reviewable && pending && !busy && (
+        <div className="min-w-0 px-3 py-2 text-xs">
+          <button
+            type="button"
+            aria-expanded={reviewing}
+            onClick={() => {
+              if (!reviewing) setCanReview(false)
+              setReviewId(reviewing ? null : render.actionId)
+            }}
+            className="rounded font-medium text-primary hover:underline pointer-coarse:min-h-11 focus-visible:ring-2 focus-visible:ring-ring"
+            data-qqq-id="assistant-proposal-review"
+          >
+            {reviewing ? 'Hide details' : 'Review details'}
+          </button>
+          {reviewing && <ProposalDetails key={render.actionId} render={render} onAvailability={setCanReview} />}
+        </div>
+      )}
       {isSet && <RecordSet records={records} total={total} noun={noun} />}
       {message && (
         <p className="px-3 pb-2 text-xs text-destructive" role="alert">{message}</p>
+      )}
+      {retry && (
+        <button
+          type="button"
+          className="mx-3 mb-2 min-h-11 text-sm underline"
+          onClick={() => {
+            setRetry(false)
+            setError(null)
+            setRefresh((current) => current + 1)
+          }}
+        >
+          Check proposal status
+        </button>
       )}
       {hasFooter && (
         <div className="flex flex-wrap items-center gap-2 border-t border-border px-3 py-2">
@@ -311,7 +477,7 @@ export default function AssistantPendingActionCard({ render }: { render: Assista
               </button>
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || !current}
                 onClick={() => decide(false)}
                 className="inline-flex items-center gap-1 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent pointer-coarse:min-h-11 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
                 data-qqq-id="assistant-pending-action-cancel"

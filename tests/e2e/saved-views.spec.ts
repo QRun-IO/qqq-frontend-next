@@ -87,6 +87,23 @@ test.describe('SavedViews', () => {
     await expect(menu).toContainText('You do not have any views shared with you for this table.')
   })
 
+  test('saved view dialog fits a short screen and returns focus on cancel', async ({ page }) => {
+    await setupApiMocks(page)
+    const store = await mockSavedViews(page, [])
+    await page.goto('/app/person')
+    await (await openMenu(page)).getByRole('menuitem', { name: 'Save As...' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Save View As' })
+    await expect(dialog.getByRole('textbox')).toBeFocused()
+    await page.setViewportSize({ width: 320, height: 225 })
+    await expect(dialog).toBeInViewport({ ratio: 1 })
+    expect((await dialog.boundingBox())!.x).toBeGreaterThanOrEqual(12)
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(dialog).toBeHidden()
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await expect(page.locator('[data-qqq-id="button-saved-views"]')).toBeFocused()
+    expect(store).toHaveLength(0)
+  })
+
   test('saves the current view and opens it on its route', async ({ page }) => {
     await setupApiMocks(page)
     const store = await mockSavedViews(page, [])

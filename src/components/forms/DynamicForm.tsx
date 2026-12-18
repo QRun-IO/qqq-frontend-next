@@ -83,6 +83,8 @@ export interface DynamicFormProps {
 
   /** Fields rendered disabled with their preset value (Material `disabledFields`). */
   disabledFieldNames?: string[]
+  /** In a record dialog, these preset relationships are immutable for the entire edit. */
+  modalFixedFields?: readonly string[]
 
   /**
    * Map of field names to a boolean indicating whether that field has been
@@ -242,6 +244,22 @@ export function renderableFormSections(tableMetaData: QTableMetaData, options: R
 }
 
 /**
+ * Short child forms put their parent first, then let the entry fields share a row.
+ * @param sections - Visible sections, including any section help and special widgets.
+ * @param locked - Whether a reference is fixed by the enclosing record.
+ * @returns Ordered fields, or undefined to preserve the original sections and layout.
+ */
+function shortChildFields(sections: RenderableFormSection[], locked: (field: QFieldMetaData) => boolean) {
+  const visible = sections.flatMap(({ fields }) => fields)
+  if (visible.length < 2 || visible.length > 3 || new Set(visible.map((field) => field.name)).size !== visible.length) return
+  if (sections.some(({ section, fields }) => section.widgetName || section.helpContents ||
+    fields.filter((field) => !locked(field)).length > 1)) return
+  if (visible.some((field) => !field.isEditable || isRestricted(field) || field.gridColumns != null)) return
+  const parents = visible.filter(locked)
+  if (parents.length === 1) return [...parents, ...visible.filter((field) => !locked(field))]
+}
+
+/**
  * DynamicForm renders form fields from metadata.
  *
  * Supports three usage patterns:
@@ -274,6 +292,7 @@ export function DynamicForm({
   possibleValueContext,
   disabled = false,
   disabledFieldNames,
+  modalFixedFields,
   dirtyFields,
   record,
   showReadOnlyFields = false,
@@ -350,8 +369,16 @@ export function DynamicForm({
     return null
   }
 
-  if (hasSections && tableMetaData) {
-    const renderable = renderableFormSections(tableMetaData, { sections, fieldNamesToInclude, showReadOnlyFields, disabled, widgets })
+  const isLockedReference = (field: QFieldMetaData) => Boolean(
+    modalFixedFields?.includes(field.name) && disabledFieldNames?.includes(field.name) && field.possibleValueSourceName
+  )
+  const renderable = hasSections && tableMetaData ? renderableFormSections(tableMetaData, {
+    // Locking the inputs during submission must not introduce extra read-only fields.
+    sections, fieldNamesToInclude, showReadOnlyFields, disabled: disabled && !modalFixedFields, widgets,
+  }) : []
+  const compactChild = modalFixedFields?.length && !widgetSectionContent.size
+    ? shortChildFields(renderable, isLockedReference) : undefined
+  if (hasSections && tableMetaData && !compactChild) {
     return (
       <div className={cn('space-y-6', className)} data-qqq-id="dynamic-form">
         {formLabel && (
@@ -428,7 +455,8 @@ export function DynamicForm({
                   {gridFields.map((f) => (
                     <div
                       key={f.name}
-                      className={cn('field-wrapper is-visible', formFieldColumnClasses(f))}
+                      className={cn('field-wrapper is-visible', modalFixedFields && gridFields.length === 1 && f.gridColumns == null
+                        ? 'col-span-12 min-w-0' : formFieldColumnClasses(f))}
                       data-qqq-id={formFieldQqqId(f)}
                     >
                       <DynamicFormField
@@ -440,6 +468,7 @@ export function DynamicForm({
                         control={control}
                         errors={errors}
                         disabled={disabled || Boolean(disabledFieldNames?.includes(f.name))}
+                        lockedReference={isLockedReference(f)}
                         isDirty={dirtyFields?.[f.name] === true}
                         possibleValueContext={possibleValueContext}
                         record={record}
@@ -460,17 +489,21 @@ export function DynamicForm({
     )
   }
 
-  // Flat layout (no sections — process mode or simple tables)
+  // Flat layout for process inputs, simple tables and short child forms.
+  const flatFields = compactChild ?? resolvedFields
+  const singleInput = compactChild ? compactChild.length === 2 : flatFields.length === 1
   return (
     <div className={cn('space-y-4', className)} data-qqq-id="dynamic-form">
       {formLabel && (
         <h3 className="text-base font-semibold text-foreground">{formLabel}</h3>
       )}
       <div className="@container grid grid-cols-12 gap-4">
-        {resolvedFields.map((f) => (
+        {flatFields.map((f) => (
           <div
             key={f.name}
-            className={cn('field-wrapper is-visible', compactInputs && f.gridColumns == null
+            className={cn('field-wrapper is-visible', isLockedReference(f) || (modalFixedFields && singleInput && f.gridColumns == null)
+              ? 'col-span-12 min-w-0'
+              : compactInputs && f.gridColumns == null
               && !['TEXT', 'HTML', 'BLOB'].includes(f.type)
               && !f.adornments?.some((adornment) => ['FILE_UPLOAD', 'CODE_EDITOR', 'WIDGET'].includes(adornment.type))
               ? 'col-span-12 min-w-0 max-w-sm'
@@ -486,6 +519,7 @@ export function DynamicForm({
               control={control}
               errors={errors}
               disabled={disabled || Boolean(disabledFieldNames?.includes(f.name))}
+              lockedReference={isLockedReference(f)}
               isDirty={dirtyFields?.[f.name] === true}
               possibleValueContext={possibleValueContext}
               record={record}

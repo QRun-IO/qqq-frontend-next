@@ -483,15 +483,18 @@ describe('process screens: value-producing widgets (#725, #736)', () => {
     await user.click(screen.getByRole('button', { name: 'Delete Dog row 2' }))
     await user.click(screen.getByRole('button', { name: 'Edit Dog row 1' }))
     let dialog = await screen.findByRole('dialog', { name: 'Editing Dog' })
+    expect(within(dialog).getByLabelText(/Name/)).toHaveFocus()
     await user.clear(within(dialog).getByLabelText(/Name/))
     await user.type(within(dialog).getByLabelText(/Name/), 'Rex II')
     await user.click(within(dialog).getByRole('button', { name: 'Save' }))
     await user.click(screen.getByRole('button', { name: 'Add new Dog' }))
     dialog = await screen.findByRole('dialog', { name: 'Creating New Dog' })
+    expect(within(dialog).getByLabelText(/Name/)).toHaveFocus()
     expect(within(dialog).getByLabelText(/Kennel Id/)).toBeDisabled()
     await user.type(within(dialog).getByLabelText(/Name/), 'Spot')
     await user.click(within(dialog).getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add new Dog' })).toHaveFocus())
     expect(onSubmit).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Submit' }))
     await waitFor(() => expect(onSubmit).toHaveBeenCalled())
@@ -520,6 +523,57 @@ describe('process screens: value-producing widgets (#725, #736)', () => {
     await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce())
     const posted = JSON.parse(String(onSubmit.mock.calls[0][0].frontendRecords))
     expect(posted[0].values).toMatchObject({ name: 'Rex II', stamp: timestamp })
+  })
+
+  it('clears a row choice when its parent on the process form is cleared', async () => {
+    const user = userEvent.setup()
+    const species = field('species', 'Species', {
+      type: 'INTEGER', possibleValueSourceName: 'petSpecies', possibleValueSourceDependsOn: ['location'],
+    })
+    const widget: QWidgetMetaData = { name: 'intake', label: 'Pets', type: 'rowBuilder', hasPermission: true,
+      defaultValues: { isEditable: true, outputFieldName: 'pets', fields: [species] } }
+    vi.mocked(fetchWidgetData).mockResolvedValue({ type: 'rowBuilder', records: [{ values: {} }] })
+    const { onSubmit } = renderStep({
+      name: 'pets', label: 'Pets', components: [{ type: 'EDIT_FORM' }, { type: 'WIDGET', values: { widgetName: 'intake' } }],
+      formFields: [field('location', 'Shelter')],
+    }, { location: 'North' }, { instance: instanceWith(widget) })
+
+    const picker = await screen.findByRole('combobox', { name: 'Species' })
+    await user.click(picker)
+    await user.click(await screen.findByRole('option', { name: 'Dog' }))
+    await user.clear(screen.getByRole('textbox', { name: 'Shelter' }))
+    expect(picker).toHaveAttribute('aria-disabled', 'true')
+    await user.click(screen.getByRole('button', { name: 'Submit' }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+    expect(JSON.parse(onSubmit.mock.calls[0][0].pets)).toEqual([{ species: null, _qRowIndex: 0 }])
+    expect(screen.getByText(/Species was cleared because it doesn't match the selected Shelter/)).toBeVisible()
+  })
+
+  it('revalidates a required row choice when the user replaces a cleared selection', async () => {
+    const user = userEvent.setup()
+    const species = field('species', 'Species', {
+      type: 'INTEGER', isRequired: true, possibleValueSourceName: 'petSpecies', possibleValueSourceDependsOn: ['location'],
+    })
+    const widget: QWidgetMetaData = { name: 'intake', label: 'Pets', type: 'rowBuilder', hasPermission: true,
+      defaultValues: { isEditable: true, outputFieldName: 'pets', fields: [species] } }
+    vi.mocked(fetchWidgetData).mockResolvedValue({ type: 'rowBuilder', records: [{ values: { species: 1 } }] })
+    const { onSubmit } = renderStep({
+      name: 'pets', label: 'Pets', components: [{ type: 'EDIT_FORM' }, { type: 'WIDGET', values: { widgetName: 'intake' } }],
+      formFields: [field('location', 'Shelter')],
+    }, { location: 'North' }, { instance: instanceWith(widget) })
+
+    const picker = await screen.findByRole('combobox', { name: /Species/ })
+    const parent = screen.getByRole('textbox', { name: 'Shelter' })
+    await user.clear(parent)
+    expect(await screen.findByText('Species is required')).toBeVisible()
+    await user.type(parent, 'South')
+    await user.click(picker)
+    await user.click(await screen.findByRole('option', { name: 'Cat' }))
+    await waitFor(() => expect(screen.queryByText('Species is required')).not.toBeInTheDocument())
+    expect(picker).not.toHaveAttribute('aria-invalid', 'true')
+    await user.click(screen.getByRole('button', { name: 'Submit' }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+    expect(JSON.parse(onSubmit.mock.calls[0][0].pets)).toEqual([{ species: 2, _qRowIndex: 0 }])
   })
 
   it('writes an editable row builder to its output value, validating its rows with the screen', async () => {

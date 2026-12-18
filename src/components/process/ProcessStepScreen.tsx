@@ -282,7 +282,8 @@ export function ProcessStepScreen({
 
   const widgetFormHost = useMemo<WidgetFormHost>(() => ({
     form, disabled: isWorking, editableByDefault: false, registerFields: registerWidgetFields,
-  }), [form, isWorking, registerWidgetFields])
+    fieldsByName: Object.fromEntries(formFields.map((field) => [field.name, field])),
+  }), [form, formFields, isWorking, registerWidgetFields])
 
   const context: ProcessStepContextValue = {
     processName, processUUID, processMetaData, tableMetaData, sourceTableMetaData, previewTableMetaData, instance,

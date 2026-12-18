@@ -31,6 +31,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '@/lib/auth/use-auth'
 import { useQContext, QContextProvider } from '@/lib/context/q-context'
 import { useAppTreeRoutes } from '@/lib/hooks/use-routes'
+import { usePublishedMetadata } from '@/lib/hooks/use-published-metadata'
 import { useDocumentTitle } from '@/lib/hooks/use-document-title'
 import { loadMetaData } from '@/lib/api/metadata'
 import { ApplicationLoading } from '@/components/layout/ApplicationLoading'
@@ -106,6 +107,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const [helpOpen, setHelpOpen] = useState(false)
 
   // Load full application metadata
+  usePublishedMetadata(isAuthenticated)
   const {
     data: metaData,
     isLoading: metaLoading,
@@ -115,6 +117,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     queryKey: queryKeys.metadataAll(),
     queryFn: loadMetaData,
     staleTime: 1000 * 60 * 30, // 30 minutes
+    // Catch publications from another device when a Studio user returns to this tab.
+    refetchOnWindowFocus: query => query.state.data?.apps?.studioTools ? 'always' : false,
     enabled: isAuthenticated,
   })
 

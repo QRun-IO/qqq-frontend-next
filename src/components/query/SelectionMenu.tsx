@@ -21,6 +21,7 @@
 
 'use client'
 
+import { DIALOG_BOUNDS } from '@/components/ui/controls'
 import React, { useRef, useState } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu'
@@ -125,7 +126,7 @@ export function SelectionMenu({ pageRowCount, matchingCount, distinct, onSelectP
           <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50" />
           <DialogPrimitive.Content aria-describedby={undefined} data-qqq-id="dialog-selection-subset"
             onCloseAutoFocus={event => { event.preventDefault(); triggerRef.current?.focus() }}
-            className="fixed left-1/2 top-1/2 z-50 w-full max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-card p-6 shadow-lg focus:outline-none">
+            className={`${DIALOG_BOUNDS} fixed left-1/2 top-1/2 z-50 max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-card p-4 sm:p-6 shadow-lg focus:outline-none`}>
             <div className="mb-4 flex items-center justify-between">
               <DialogPrimitive.Title className="text-lg font-semibold text-foreground">Subset of the Query Result</DialogPrimitive.Title>
               <DialogPrimitive.Close className="rounded p-1 text-muted-foreground hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring" aria-label="Close">
@@ -139,7 +140,7 @@ export function SelectionMenu({ pageRowCount, matchingCount, distinct, onSelectP
                 className="w-full rounded border border-input bg-background px-2 py-1.5 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-ring"
                 data-qqq-id="input-selection-subset-size" />
               {subsetSize !== '' && !subsetValid && <p role="alert" className="mt-1 text-xs text-destructive">Enter a whole number of at least 1.</p>}
-              <div className="mt-4 flex justify-end gap-2">
+              <div className="mt-4 flex flex-wrap justify-end gap-2">
                 <DialogPrimitive.Close className="rounded border border-input px-3 py-1.5 text-sm hover:bg-accent focus:outline-none focus:ring-2 focus:ring-ring">Cancel</DialogPrimitive.Close>
                 <button type="submit" disabled={!subsetValid} data-qqq-id="button-selection-subset-ok"
                   className="rounded bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-ring">OK</button>

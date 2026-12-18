@@ -74,7 +74,8 @@ function ViewField({ field, value, scope: { processName, values } }: { field: QF
       <div className="min-w-0 text-foreground" data-qqq-id={`process-view-value-${field.name}`}>{field.adornments?.length || (field.possibleValueSourceName && instance?.tables?.[field.possibleValueSourceName])
         ? <FieldValue field={field} record={{ tableName: tableMetaData?.name ?? '', values,
           displayValues: label ? { [field.name]: label } : undefined }} allTables={instance?.tables} tableMetaData={tableMetaData} />
-        : text || <span className="text-muted-foreground">&mdash;</span>}</div>
+        : text?.includes('\n') ? <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</span>
+          : text || <span className="text-muted-foreground">&mdash;</span>}</div>
     </div>
   )
 }

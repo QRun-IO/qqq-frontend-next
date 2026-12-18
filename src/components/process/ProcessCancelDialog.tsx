@@ -23,6 +23,7 @@
  */
 'use client'
 
+import { DIALOG_BOUNDS } from '@/components/ui/controls'
 import React, { useEffect, useRef } from 'react'
 import { AlertTriangle } from 'lucide-react'
 
@@ -113,17 +114,17 @@ export function ProcessCancelDialog({
     <dialog
       ref={dialogRef}
       onClick={handleBackdropClick}
-      className="fixed inset-0 z-50 m-auto w-full max-w-md rounded-xl border border-border bg-card p-0 shadow-lg backdrop:bg-black/50"
+      className={`${DIALOG_BOUNDS} fixed inset-0 z-50 m-auto max-w-md rounded-xl border border-border bg-card p-0 shadow-lg backdrop:bg-black/50`}
       data-qqq-id="process-cancel-dialog"
       aria-labelledby="cancel-dialog-title"
       aria-describedby="cancel-dialog-description"
     >
-      <div className="w-full max-w-md p-6">
+      <div className="w-full max-w-md p-4 sm:p-6">
         {/* Icon and title */}
         <div className="flex items-start gap-4">
-          <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-yellow-100">
+          <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-yellow-100 dark:bg-yellow-900/30">
             <AlertTriangle
-              className="h-5 w-5 text-yellow-600"
+              className="h-5 w-5 text-yellow-600 dark:text-yellow-400"
               aria-hidden="true"
             />
           </div>
@@ -144,7 +145,7 @@ export function ProcessCancelDialog({
         </div>
 
         {/* Actions */}
-        <div className="mt-6 flex items-center justify-end gap-3">
+        <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
           <button
             ref={cancelButtonRef}
             type="button"

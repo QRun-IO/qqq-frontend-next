@@ -283,7 +283,7 @@ export function ChildRecordListEditor({ widgetMetaData, data, formContext }: Chi
             <DialogPrimitive.Content
               className={cn(
                 'fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2',
-                'flex max-h-[85vh] w-[calc(100%-2rem)] max-w-2xl flex-col',
+                'flex max-h-[85vh] w-[calc(100%-2rem)] max-w-2xl flex-col overflow-hidden',
                 'rounded-xl border border-border bg-card shadow-lg'
               )}
               aria-describedby={undefined}
@@ -292,7 +292,7 @@ export function ChildRecordListEditor({ widgetMetaData, data, formContext }: Chi
               onCloseAutoFocus={(event) => { event.preventDefault(); addButtonRef.current?.focus() }}
               data-qqq-id={`dialog-child-record-${widgetName}`}
             >
-              <div className="flex items-center justify-between border-b border-border px-6 py-4">
+              <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6 sm:py-4">
                 <DialogPrimitive.Title className="text-lg font-semibold tracking-tight text-foreground">
                   {`${dialog.rowIndex === null ? 'Creating New' : 'Editing'} ${tableLabel}`}
                 </DialogPrimitive.Title>
@@ -303,7 +303,7 @@ export function ChildRecordListEditor({ widgetMetaData, data, formContext }: Chi
                   <X className="h-4 w-4" aria-hidden="true" />
                 </DialogPrimitive.Close>
               </div>
-              <div className="flex-1 overflow-y-auto">
+              <div className="flex min-h-0 flex-col overflow-y-auto">
                 <EntityForm
                   tableMetaData={childTable}
                   isModal

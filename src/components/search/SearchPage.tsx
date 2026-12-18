@@ -30,6 +30,7 @@
 
 'use client'
 
+import { useRestoreFocus } from '@/lib/hooks/use-restore-focus'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import dynamic from 'next/dynamic'
@@ -293,6 +294,7 @@ export function SearchPage() {
   const splitView = useMediaQuery(SPLIT_VIEW_QUERY)
   const [previewKey, setPreviewKey] = useState<string | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
+  const restorePreviewFocus = useRestoreFocus(sheetOpen && !splitView)
   const shownResults = useMemo(() => {
     if (view === 'pages') return []
     if (singleTable) return tableResults.map((result) => ({ result, tableLabel: singleTable.label, icon: singleTable.icon }))
@@ -613,6 +615,7 @@ export function SearchPage() {
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-[2000] bg-black/40 backdrop-blur-sm" />
           <Dialog.Content
+            onCloseAutoFocus={restorePreviewFocus}
             className="fixed inset-y-0 right-0 z-[2001] flex w-full max-w-md flex-col bg-card shadow-xl focus:outline-none"
             aria-describedby={undefined}
             data-qqq-id="search-preview-sheet"

@@ -22,6 +22,7 @@
 
 'use client'
 
+import { DIALOG_ACTIONS, DIALOG_BOUNDS } from '@/components/ui/controls'
 import React from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
@@ -88,7 +89,8 @@ export function AboutDialog({ open, onClose, appName, build, returnFocusRef }: A
         <Dialog.Content
           onCloseAutoFocus={handleCloseAutoFocus}
           className={cn(
-            'fixed left-1/2 top-1/2 z-[2001] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2',
+            DIALOG_BOUNDS,
+            'fixed left-1/2 top-1/2 z-[2001] flex max-w-md -translate-x-1/2 -translate-y-1/2 flex-col',
             'rounded-xl border border-border bg-card shadow-lg',
             'focus:outline-none'
           )}
@@ -111,7 +113,7 @@ export function AboutDialog({ open, onClose, appName, build, returnFocusRef }: A
             </Dialog.Close>
           </div>
 
-          <div className="max-h-[60vh] overflow-y-auto px-6 py-4">
+          <div className="min-h-0 max-h-[60dvh] overflow-y-auto px-4 py-4 sm:px-6">
             {!reportsBuild && (
               <p className="mb-3 text-sm text-muted-foreground" data-qqq-id="about-no-build-facts">{ABOUT_NO_BUILD_FACTS}</p>
             )}
@@ -130,7 +132,7 @@ export function AboutDialog({ open, onClose, appName, build, returnFocusRef }: A
             </dl>
           </div>
 
-          <div className="flex justify-end border-t border-border px-6 py-3">
+          <div className={`${DIALOG_ACTIONS} rounded-b-xl`}>
             <CopyButton text={aboutDetailsText(appName, rows)} label="Copy details" caption="Copy details" qqqId="button-about-copy-details" />
           </div>
         </Dialog.Content>

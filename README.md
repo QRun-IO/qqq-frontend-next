@@ -8,7 +8,9 @@ QQQ renders application metadata from the versioned UI API as records, tables, p
 
 Use the [QRun-IO Gitea Maven registry](https://git.kof22.com/api/packages/QRun-IO/maven) and the version approved for your server. The example uses the published RC.46. Source changes on main can require a newer build. Verify a release tag and its checksums before updating a production application.
 
-## Use it in a QQQ application
+For QBit integration work, check the [dependency and verification notes](docs/QBIT-RELEASE-STATUS.md) and [known limitations](docs/QBIT-KNOWN-ISSUES.md). Local changes to file delivery, TypeScript editing and process controls may require a newer UI API than the published baseline provides.
+
+## Install Next UI in a QQQ application
 
 The dashboard is the default admin UI for QQQ 4.1+. Add the jar (managed by `qqq-bom-pom`) and `QApplicationJavalinServer` serves it at `/`, on the same port and origin as the API:
 
@@ -142,6 +144,12 @@ variable.
 - The container image fixes the backend origin at build time (`host.docker.internal:8000`); use the jar, or rebuild the image, for another origin.
 - WebKit and tablet acceptance runs show intermittent navigation diagnostics ([#985](https://github.com/QRun-IO/qqq/issues/985), [#904](https://github.com/QRun-IO/qqq/issues/904)).
 
+## Usage
+
+Start the QQQ host, open its root URL and sign in with a test account. Choose an application in the navigation menu, then open a table. Filter the list, open a record and inspect its **Actions** menu. The available tables, fields and processes depend on the account and the host metadata.
+
+For a host with a new QBit, compare the same record using a second account with fewer permissions. Check that both navigation and direct requests to the versioned UI API respect the host permissions. Use a disposable development instance for any changes.
+
 ## Run the local QQQ sample
 
 Use the [QQQ quickstart](https://github.com/QRun-IO/qqq/blob/main/qqq-sample-project/README.md#quickstart-with-next): it clones editable Java sample source, compiles it against published QQQ, and serves this dashboard from the sample on port 8000. It needs JDK 21+, Git, curl and unzip; no Node.js, Maven or Docker installation.
@@ -151,14 +159,14 @@ A container image (`ghcr.io/qrun-io/qqq-frontend-next`, built from `docker/quick
 ## Frontend development prerequisites
 
 - **Node.js** 20.19+ or 22.12+ (required by the Storybook developer tooling)
-- **pnpm** (install with `npm install -g pnpm` if not already present)
+- **pnpm** (install with `npm install -g pnpm@9.15.9` if not already present)
 
 ## Frontend development
 
 ```bash
 git clone https://github.com/QRun-IO/qqq-frontend-next.git
 cd qqq-frontend-next
-pnpm install
+pnpm install --frozen-lockfile
 pnpm dev
 ```
 

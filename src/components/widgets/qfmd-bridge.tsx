@@ -23,6 +23,7 @@
  */
 'use client'
 
+import { useRestoreFocus } from '@/lib/hooks/use-restore-focus'
 import React, { useEffect, useRef, useState } from 'react'
 import * as ReactDOM from 'react-dom'
 import * as ReactDOMClient from 'react-dom/client'
@@ -236,6 +237,7 @@ function BridgeModal({ children, onClose, qContext, modalIdentifier }: {
   const [open, setOpen] = useState(true)
   const [identifier] = useState(() => modalIdentifier ?? `anonymousModal:${Date.now()}`)
   const contextRef = useRef(qContext)
+  const restoreFocus = useRestoreFocus(open)
 
   useEffect(() => {
     contextRef.current?.pushModalOnStack?.(identifier)
@@ -256,6 +258,7 @@ function BridgeModal({ children, onClose, qContext, modalIdentifier }: {
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50" />
         <DialogPrimitive.Content
+          onCloseAutoFocus={restoreFocus}
           aria-describedby={undefined}
           onEscapeKeyDown={(event) => close(event, 'escapeKeyDown')}
           onPointerDownOutside={(event) => close(event, 'backdropClick')}
