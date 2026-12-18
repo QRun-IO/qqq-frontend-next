@@ -20,6 +20,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import apiClient from '@/lib/api/client'
 import { MyDashboards } from './MyDashboards'
 
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}))
+
 vi.mock('@/lib/api/client', () => ({ default: { post: vi.fn() } }))
 vi.mock('@/lib/api/ui-api-extensions', () => ({
   isUiApiExtensionAtLeast: async () => true,
@@ -29,6 +35,41 @@ vi.mock('@/lib/api/ui-api-extensions', () => ({
 describe('My Dashboards', () => {
   beforeEach(() => {
     vi.mocked(apiClient.post).mockReset()
+  })
+
+  it('returns from a linked detail record through the authorized group and page', async () => {
+    const path = '/my-dashboards?id=x&scope=East&detail=w&rowGroup=abc&recordPage=12'
+    window.history.replaceState(null, '', path)
+    try {
+      const post = vi.mocked(apiClient.post)
+      const detail = { view: 'detail', title: 'Matching records', state: 'B',
+        actions: [{ id: 'drill', label: 'Apply' }, { id: 'jump', label: 'Go to page' }] }
+      post.mockResolvedValueOnce({
+        view: 'board', title: 'Dispatch', dashboardId: 'x', state: 'A', actions: [],
+        fields: [{ key: 'scope', label: 'Region', value: 'East', type: 'text' }],
+        cards: [{ title: 'Exceptions', kind: 'table', actions: [{ id: 'detail:w', label: 'View rows' }] }],
+      }).mockResolvedValueOnce(detail).mockResolvedValueOnce({ ...detail, state: 'C' })
+        .mockResolvedValueOnce({
+          ...detail, state: 'D',
+          fields: [{ key: 'rowGroup', value: 'abc', type: 'text', label: 'Group' },
+            { key: 'recordPage', value: '12', type: 'text', label: 'Page' }],
+          cards: [{ title: 'Exceptions', kind: 'table', columns: ['Note', 'Reference'], rows: [['', 'Hold']],
+            recordLinks: { tableName: 'orders', primaryKeys: ['10001'] } }],
+        })
+      render(<MyDashboards />)
+      const link = await screen.findByRole('link', { name: 'Hold' })
+      const target = new URL(link.getAttribute('href')!, window.location.origin)
+      expect(target.searchParams.get('from')).toBe(path)
+      expect(target.searchParams.get('fromLabel')).toBe('Matching records')
+      expect(post.mock.calls.map((call) => call[1])).toEqual([
+        { action: 'open:x', state: '', values: { scope: 'East' } },
+        { action: 'detail:w', state: 'A', values: {} },
+        { action: 'drill', state: 'B', values: { rowGroup: 'abc' } },
+        { action: 'jump', state: 'C', values: { recordPage: '12' } },
+      ])
+    } finally {
+      window.history.replaceState(null, '', '/')
+    }
   })
 
   it('keeps a stable choice ID, exposes filter coverage and separates editing from reading', async () => {

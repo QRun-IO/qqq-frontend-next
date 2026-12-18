@@ -24,6 +24,7 @@
 
 import { canSortField, isRestricted } from '@/lib/utils/secured-data'
 import { SecuredCellMenu } from '@/components/secured-data/SecuredCellMenu'
+import { useRowClick } from '@/lib/hooks/use-row-click'
 import React, { useMemo, useRef, useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 
@@ -144,12 +145,6 @@ const DENSITY_CELL_CLASS: Record<Density, string> = {
 const SELECT_COLUMN_WIDTH = 44
 /** Room for a sort label, statistics action and column menu without covering the next header. */
 const MIN_COLUMN_WIDTH = 60
-
-/** How far (px) the pointer may move between press and release for a row click to count. */
-const CLICK_SLOP = 5
-
-/** Delay before a row click opens the record, so a double-click (selecting text) cancels it. */
-const ROW_CLICK_DELAY_MS = 100
 
 /**
  * Trims a long text value, as Material's grid does (2048 characters, then "...").
@@ -603,10 +598,6 @@ export function DataGrid({
   // ------------------------------------------------------------------
   // Row click: Material ignores a press that turns into a drag (selecting text) and a double-click
   // ------------------------------------------------------------------
-  const pressRef = useRef<{ x: number; y: number } | null>(null)
-  const clickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useEffect(() => () => { if (clickTimerRef.current) clearTimeout(clickTimerRef.current) }, [])
-
   /**
    * Opens the record of a row.
    *
@@ -620,33 +611,7 @@ export function DataGrid({
     [router, tableName, tableMetaData.primaryKeyField, recordLinkSearch]
   )
 
-  /** Remembers where a press started and cancels a pending row click (click, then drag). */
-  const handleRowMouseDown = useCallback((e: React.MouseEvent) => {
-    pressRef.current = { x: e.clientX, y: e.clientY }
-    if (clickTimerRef.current) clearTimeout(clickTimerRef.current)
-  }, [])
-
-  /**
-   * Opens the record after a short delay, unless the pointer moved (a drag) or a double-click
-   * follows (both select text instead).
-   *
-   * @param record - The row's record.
-   * @param e - The click event.
-   */
-  const handleRowClick = useCallback(
-    (record: QRecord, e: React.MouseEvent) => {
-      const press = pressRef.current
-      if (press && Math.max(Math.abs(e.clientX - press.x), Math.abs(e.clientY - press.y)) >= CLICK_SLOP) return
-      if (clickTimerRef.current) clearTimeout(clickTimerRef.current)
-      clickTimerRef.current = setTimeout(() => openRecord(record), ROW_CLICK_DELAY_MS)
-    },
-    [openRecord]
-  )
-
-  /** A double-click selects text; it never opens the record. */
-  const handleRowDoubleClick = useCallback(() => {
-    if (clickTimerRef.current) clearTimeout(clickTimerRef.current)
-  }, [])
+  const { handleRowClick, handleRowMouseDown, handleRowDoubleClick } = useRowClick(openRecord)
 
   // ------------------------------------------------------------------
   // MED-27: Arrow-key keyboard navigation between cells

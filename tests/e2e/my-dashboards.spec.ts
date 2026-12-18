@@ -21,6 +21,24 @@ type Exchange = {
   status: number
 }
 
+test('an exception row opens its order and returns to the same dashboard or matching records', async ({ page }) => {
+  const id = process.env.QQQ_DASHBOARD_EXCEPTIONS_ID
+  test.skip(!id, 'Requires the local Order exceptions API mapped to orders with test order 10001.')
+  await page.goto('/my-dashboards/?id=' + encodeURIComponent(id!))
+  const order = page.getByRole('link', { name: '10001', exact: true }).first()
+  await expect(order).toHaveAttribute('href', /\/app\/orders\/10001\/?\?from=/)
+  await page.getByRole('row').filter({ has: order }).getByText('Payment review').click()
+  await expect(page).toHaveURL(/\/app\/orders\/10001\/?\?from=/)
+  await page.getByRole('link', { name: 'Back to Weekly dispatch' }).click()
+  await expect(order).toBeVisible()
+  await page.getByText('View rows', { exact: true }).first().click()
+  await expect(page.getByRole('heading', { name: 'Matching records' })).toBeVisible()
+  await order.press('Enter')
+  await page.getByRole('link', { name: 'Back to Matching records' }).click()
+  await expect(page.getByRole('heading', { name: 'Matching records' })).toBeVisible()
+  await expect(order).toBeVisible()
+})
+
 test('the local QBit example uses the native library and returns from records to the applied selection', async ({
   page,
 }) => {

@@ -147,6 +147,15 @@ function validScreen(value: unknown): value is DashboardScreen {
         typeof card.kind === 'string' &&
         optionalStrings(card, 'subtitle', 'message') &&
         (card.controlApplied === undefined || typeof card.controlApplied === 'boolean') &&
+        (card.recordLinks === undefined ||
+          (card.kind === 'table' &&
+            record(card.recordLinks) &&
+            typeof card.recordLinks.tableName === 'string' &&
+            /^[A-Za-z][A-Za-z0-9_-]*$/.test(card.recordLinks.tableName) &&
+            Array.isArray(card.recordLinks.primaryKeys) &&
+            strings(card.recordLinks.primaryKeys) &&
+            Array.isArray(card.rows) &&
+            card.recordLinks.primaryKeys.length === card.rows.length)) &&
         (card.drill === undefined ||
           (record(card.drill) &&
             typeof card.drill.tableName === 'string' &&

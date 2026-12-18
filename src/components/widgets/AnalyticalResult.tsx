@@ -37,6 +37,7 @@ import ProfileChart from '@/components/data-analysis/ProfileChart'
 import { PIVOT_OPERATORS } from '@/lib/utils/data-analysis-pivot'
 import { CHART_TOOLTIP_PROPS, DEFAULT_COLORS as colors } from '@/lib/utils/chart-colors'
 import { WidgetRenderer } from '@/components/widgets/WidgetRenderer'
+import { pickerRecordPath } from '@/lib/utils/record-picker'
 import { drillHref } from '@/lib/utils/data-analysis'
 import type { QqqChartPayload } from '@/components/widgets/widget-types'
 import type { DataAnalysisDrillV1 } from '@/types/data-analysis'
@@ -48,6 +49,7 @@ export interface AnalyticalResultData {
   width?: number
   columns?: string[]
   rows?: string[][]
+  recordLinks?: { tableName: string; primaryKeys: string[] }
   drill?: NonNullable<DataAnalysisDrillV1> & { rowField?: string; columnField?: string }
 }
 
@@ -218,11 +220,23 @@ export function AnalyticalResult({
       />
     )
   }
-  const links = rows.map((row, r) => row.map((_, c) => cellLink(card, r, c, from)))
+  const records = kind === 'table' && card.recordLinks?.primaryKeys?.length === rows.length
+    ? card.recordLinks : undefined
+  const links = rows.map((row, r) => {
+    const key = records?.primaryKeys[r]
+    if (records && typeof key === 'string' && key.trim() && !['.', '..'].includes(key) &&
+      /^[A-Za-z][A-Za-z0-9_-]*$/.test(records.tableName)) {
+      const href = pickerRecordPath(records.tableName, key) + (from ? '?' + from.slice(1) : '')
+      const first = row.findIndex((value) => value.trim().length > 0)
+      return row.map((_, column) => column === first ? href : null)
+    }
+    return row.map((_, c) => cellLink(card, r, c, from))
+  })
   const table = (
     <WidgetRenderer
       widgetMetaData={{ ...metadata, type: 'table' }}
       data={{
+        linkRows: !!records,
         columns: columns.map((header, i) => ({
           type: 'default',
           header,

@@ -15,7 +15,7 @@
  */
 
 /** @file Data is available with and without a chart. */
-import { render, screen, within, waitFor } from '@testing-library/react'
+import { render, screen, within, waitFor, fireEvent } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { deserializeFilter } from '@/lib/utils/filter-utils'
 import { WidgetRenderer } from '@/components/widgets/WidgetRenderer'
@@ -40,6 +40,36 @@ it('renders the same result from ordinary QQQ widget metadata without a workspac
     />
   )
   expect(await screen.findByText('2002')).toBeVisible()
+})
+
+it('opens the authorized record from the link or another cell, preserving the dashboard', async () => {
+  const from = '/my-dashboards?id=board&scope=East&scope2=Hold'
+  const card = {
+    title: 'Exceptions', kind: 'table', columns: ['Reference', 'Status'],
+    rows: [['10001', 'On hold'], ['10002', 'Unavailable']],
+    recordLinks: { tableName: 'orders', primaryKeys: ['A & 1', ''] },
+  }
+  const { rerender } = render(
+    <AnalyticalResult card={card} from={'&' + new URLSearchParams({ from, fromLabel: 'My orders' })} />
+  )
+  const link = await screen.findByRole('link', { name: '10001' })
+  const target = new URL(link.getAttribute('href')!, 'http://localhost')
+  expect(target.pathname.replace(/\/$/, '')).toBe('/app/orders/A%20%26%201')
+  expect(target.searchParams.get('from')).toBe(from)
+  expect(target.searchParams.get('fromLabel')).toBe('My orders')
+  expect(screen.queryByRole('link', { name: '10002' })).toBeNull()
+  const navigate = vi.fn((event: Event) => event.preventDefault())
+  link.addEventListener('click', navigate)
+  const cell = screen.getByText('On hold')
+  fireEvent.mouseDown(cell, { clientX: 10 })
+  fireEvent.click(cell, { clientX: 40 })
+  await new Promise((resolve) => setTimeout(resolve, 150))
+  expect(navigate).not.toHaveBeenCalled()
+  fireEvent.mouseDown(cell)
+  fireEvent.click(cell)
+  await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1))
+  rerender(<AnalyticalResult card={{ ...card, recordLinks: undefined }} />)
+  expect(screen.queryByRole('link')).toBeNull()
 })
 
 it('links metrics, pivot cells and totals to the original scoped QQQ query', async () => {

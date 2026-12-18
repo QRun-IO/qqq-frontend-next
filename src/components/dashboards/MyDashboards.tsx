@@ -104,6 +104,7 @@ export function MyDashboards({ libraryHref }: { libraryHref?: string } = {}) {
   const [busy, setBusy] = useState(false)
   const [origin, setOrigin] = useState('')
   const [returnPath, setReturnPath] = useState('/my-dashboards')
+  const [detailPath, setDetailPath] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
   const search = useSearchParams()?.toString() ?? ''
   const appliedSearch = useRef<string | null>(null)
@@ -144,6 +145,25 @@ export function MyDashboards({ libraryHref }: { libraryHref?: string } = {}) {
             if (offered) {
               next = await dashboardStep(destination, next.state, {}, request.signal)
               if (request.signal.aborted) return
+              // A record can return to the exact selection, after a fresh authorization check.
+              if (next.view === 'detail') {
+                const saved = new URLSearchParams(window.location.search)
+                const groups = Object.fromEntries(
+                  ['rowGroup', 'columnGroup'].flatMap((key) => {
+                    const value = saved.get(key)
+                    return value ? [[key, value]] : []
+                  })
+                )
+                if (Object.keys(groups).length && next.actions.some((a) => a.id === 'drill')) {
+                  next = await dashboardStep('drill', next.state, groups, request.signal)
+                  if (request.signal.aborted) return
+                }
+                const recordPage = saved.get('recordPage')
+                if (recordPage && /^[1-9]\d*$/.test(recordPage) && next.actions.some((a) => a.id === 'jump')) {
+                  next = await dashboardStep('jump', next.state, { recordPage }, request.signal)
+                  if (request.signal.aborted) return
+                }
+              }
               path = ''
             }
           }
@@ -154,6 +174,15 @@ export function MyDashboards({ libraryHref }: { libraryHref?: string } = {}) {
             if (action === 'add') params.set('view', 'gallery')
             else params.set('detail', action.slice(7))
             path = '/my-dashboards?' + params
+          }
+          if (next.view === 'detail' && params.has('detail')) {
+            for (const key of ['rowGroup', 'columnGroup', 'recordPage']) {
+              const value = next.fields?.find((field) => field.key === key)?.value
+              if (value && !(key === 'recordPage' && value === '1')) params.set(key, value)
+              else params.delete(key)
+            }
+            path = '/my-dashboards?' + params
+            setDetailPath(path)
           }
           if (path && window.location.pathname + window.location.search !== path) {
             appliedSearch.current = path.split('?')[1] ?? ''
@@ -363,7 +392,9 @@ export function MyDashboards({ libraryHref }: { libraryHref?: string } = {}) {
   const from =
     board && screen?.dashboardId
       ? '&' + new URLSearchParams({ from: returnPath, fromLabel: screen.title })
-      : ''
+      : screen?.view === 'detail' && origin
+        ? '&' + new URLSearchParams({ from: detailPath || returnPath, fromLabel: detailPath ? screen.title : origin })
+        : ''
   const back = board
     ? actions.find((a) => a.id === 'list')
     : screen?.view === 'sharing' || actions.some((a) => a.id.startsWith('audience:'))
